@@ -244,6 +244,12 @@ function line(e: ServerGameEvent, assistId: number | null, points: number, us: n
   };
 }
 
+// True when the opponent's players were tracked by jersey. Games where only their score was tapped in
+// have just an "unidentified" line with made shots, which would make their shooting look perfect.
+export function tracksOpponent(box: Pick<BoxScore, 'oppPlayers'>): boolean {
+  return box.oppPlayers.some((p) => p.playerId !== UNKNOWN);
+}
+
 // Shooting percentage as a whole number, or a dash when there were no attempts.
 export function pct(made: number, attempts: number): string {
   return attempts === 0 ? '—' : `${Math.round((made / attempts) * 100)}%`;

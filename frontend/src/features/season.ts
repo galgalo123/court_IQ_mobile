@@ -1,4 +1,4 @@
-import { buildBoxScore, type PlayerBox } from '@/features/game/boxscore';
+import { buildBoxScore, tracksOpponent, type PlayerBox } from '@/features/game/boxscore';
 import type { Season, SeasonGame, SeasonPlayer } from '@/lib/api';
 
 // Season numbers built from every game the team recorded live. Each game goes through the same box score
@@ -87,7 +87,7 @@ export function buildSeason(season: Season): SeasonSummary {
       add(ps.totals, stats);
       ps.games.push({ ...stats, ...gameInfo(g) });
     }
-    if (box.oppPlayers.length > 0) {
+    if (tracksOpponent(box)) {
       oppTrackedGames += 1;
       add(oppTotals, { ...box.oppTeam, min: 0, plusMinus: 0 });
     }

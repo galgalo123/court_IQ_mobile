@@ -9,7 +9,7 @@ import { Avatar, Badge, Card, EmptyState, ErrorText, IconButton, Ionicons, Pulse
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { formatWhen } from '@/features/fixtures';
-import { buildBoxScore, minutes, pct, trueShooting, UNKNOWN, type PlayerBox, type PlayLine, type TeamBox } from '@/features/game/boxscore';
+import { buildBoxScore, minutes, pct, tracksOpponent, trueShooting, UNKNOWN, type PlayerBox, type PlayLine, type TeamBox } from '@/features/game/boxscore';
 import { leagueName } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useGameLog } from '@/lib/use-game-log';
@@ -102,7 +102,7 @@ export default function GameScreen() {
     const o = opponents.find((x) => x.jersey === jersey);
     return o?.name ? `#${jersey} ${o.name}` : `${opponentName} #${jersey}`;
   };
-  const tracksOpp = (box?.oppPlayers.length ?? 0) > 0;
+  const tracksOpp = box ? tracksOpponent(box) : false;
   const showOpp = side === 'opp' && tracksOpp;
   const shown = box ? (showOpp ? box.oppTeam : box.team) : null;
 
