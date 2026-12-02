@@ -1,6 +1,7 @@
 package com.courtiq.backend.onboarding;
 
 import com.courtiq.backend.league.Leagues;
+import com.courtiq.backend.roster.RosterService;
 import com.courtiq.backend.team.Invitation;
 import com.courtiq.backend.team.InvitationCodes;
 import com.courtiq.backend.team.InvitationRepository;
@@ -44,14 +45,16 @@ public class OnboardingController {
     private final TeamMemberRepository memberships;
     private final InvitationRepository invitations;
     private final PasswordEncoder passwordEncoder;
+    private final RosterService roster;
 
     public OnboardingController(UserRepository users, TeamRepository teams, TeamMemberRepository memberships,
-                                InvitationRepository invitations, PasswordEncoder passwordEncoder) {
+                                InvitationRepository invitations, PasswordEncoder passwordEncoder, RosterService roster) {
         this.users = users;
         this.teams = teams;
         this.memberships = memberships;
         this.invitations = invitations;
         this.passwordEncoder = passwordEncoder;
+        this.roster = roster;
     }
 
     public record ManagerRequest(String name, String email, String phone, String password,
@@ -159,6 +162,8 @@ public class OnboardingController {
         }
         user = users.save(user);
         memberships.save(new TeamMember(user.getId(), team.getId(), false));
+        // Players go straight onto the roster, linked to any entry the manager made with their phone number.
+        if (role == Role.PLAYER) roster.linkOrCreate(user, team.getId());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new JoinResponse(
                 user.getId(), user.getName(), user.getEmail(), role.name(), user.isApproved(), TeamView.of(team)));

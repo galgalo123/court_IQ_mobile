@@ -1,11 +1,15 @@
-const POSITION_LABELS: Record<string, string> = {
-  POINT_GUARD: 'Point guard',
-  SHOOTING_GUARD: 'Shooting guard',
-  SMALL_FORWARD: 'Small forward',
-  POWER_FORWARD: 'Power forward',
-  CENTRE: 'Centre',
-};
+export const POSITIONS = [
+  { value: 'POINT_GUARD', short: 'PG', label: 'Point guard' },
+  { value: 'SHOOTING_GUARD', short: 'SG', label: 'Shooting guard' },
+  { value: 'SMALL_FORWARD', short: 'SF', label: 'Small forward' },
+  { value: 'POWER_FORWARD', short: 'PF', label: 'Power forward' },
+  { value: 'CENTRE', short: 'C', label: 'Centre' },
+] as const;
 
 export function positionLabel(value: string | null | undefined): string {
-  return value ? POSITION_LABELS[value] ?? value : '—';
+  return POSITIONS.find((p) => p.value === value)?.label ?? (value || '—');
+}
+
+export function positionShort(value: string | null | undefined): string {
+  return POSITIONS.find((p) => p.value === value)?.short ?? '';
 }

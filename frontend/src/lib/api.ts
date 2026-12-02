@@ -273,3 +273,58 @@ export function setFixtureResultOnServer(
 export function deleteFixtureOnServer(fixtureId: number, userId: number) {
   return apiDelete(`/api/fixtures/${fixtureId}?userId=${userId}`);
 }
+
+// ---------- Roster ----------
+
+export type RosterPlayer = {
+  id: number;
+  teamId: number;
+  name: string;
+  position: string | null;
+  jersey: number | null;
+  hasAccount: boolean;
+  hasPhone: boolean;
+};
+
+export type RosterInput = {
+  name: string;
+  position?: string | null;
+  jersey?: number | null;
+  phone?: string | null;
+};
+
+export function getRosterOnServer(teamId: string, userId: number) {
+  return apiGet<RosterPlayer[]>(`/api/teams/${teamId}/roster?userId=${userId}`);
+}
+
+export function addRosterPlayerOnServer(teamId: string, userId: number, input: RosterInput) {
+  return apiPost<RosterPlayer>(`/api/teams/${teamId}/roster`, { userId, ...input });
+}
+
+export function updateRosterPlayerOnServer(playerId: number, userId: number, input: RosterInput) {
+  return apiPut<RosterPlayer>(`/api/roster/${playerId}`, { userId, ...input });
+}
+
+export function removeRosterPlayerOnServer(playerId: number, userId: number) {
+  return apiDelete(`/api/roster/${playerId}?userId=${userId}`);
+}
+
+// ---------- Game line-ups ----------
+
+export type LineupPlayer = {
+  rosterPlayerId: number;
+  name: string;
+  position: string | null;
+  jersey: number;
+  starter: boolean;
+};
+
+export type LineupEntry = { rosterPlayerId: number; jersey: number; starter: boolean };
+
+export function getLineupOnServer(fixtureId: number, userId: number) {
+  return apiGet<LineupPlayer[]>(`/api/fixtures/${fixtureId}/lineup?userId=${userId}`);
+}
+
+export function saveLineupOnServer(fixtureId: number, userId: number, players: LineupEntry[]) {
+  return apiPut<LineupPlayer[]>(`/api/fixtures/${fixtureId}/lineup`, { userId, players });
+}

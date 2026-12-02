@@ -139,7 +139,7 @@ export default function ManagerTeam() {
       <ErrorText>{error}</ErrorText>
 
       <SectionTitle title="Roster" />
-      <Roster teamId={teamId} />
+      <Roster teamId={teamId} editable />
     </Screen>
   );
 }

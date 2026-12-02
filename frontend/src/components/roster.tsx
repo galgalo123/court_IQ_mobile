@@ -2,23 +2,30 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Badge, Card, EmptyState, ErrorText, Reveal, SectionTitle, type Tone } from '@/components/kit';
+import { Avatar, Badge, Card, EmptyState, ErrorText, GradientButton, Ionicons, Reveal, SectionTitle, type Tone } from '@/components/kit';
+import { RosterEditor } from '@/components/roster-editor';
 import { palette } from '@/constants/palette';
-import { positionLabel } from '@/features/profile';
+import { useAuth } from '@/contexts/auth-context';
+import { positionLabel, positionShort } from '@/features/profile';
 import { APP_ROLE, ROLE_LABEL } from '@/features/roles';
-import { getTeamMembersOnServer, type MemberResult } from '@/lib/api';
+import { getTeamMembersOnServer, type MemberResult, type RosterPlayer } from '@/lib/api';
+import { useRoster } from '@/lib/use-roster';
 
-const ROLE_TONE: Record<string, Tone> = { MANAGER: 'accent', COACH: 'violet', MEDICAL: 'info', PLAYER: 'neutral' };
+const ROLE_TONE: Record<string, Tone> = { MANAGER: 'accent', COACH: 'violet', MEDICAL: 'info' };
 
 function roleLabel(serverRole: string) {
   const role = APP_ROLE[serverRole];
   return role ? ROLE_LABEL[role] : serverRole;
 }
 
-// Everyone on the team from the server: staff first, then players.
-export function Roster({ teamId }: { teamId?: string }) {
+// Staff from the team's accounts, then the playing roster. With `editable`, the manager can add and edit players.
+export function Roster({ teamId, editable = false }: { teamId?: string; editable?: boolean }) {
+  const { user } = useAuth();
   const [members, setMembers] = useState<MemberResult[] | null>(null);
-  const [error, setError] = useState('');
+  const [memberError, setMemberError] = useState('');
+  const { roster, error: rosterError, reload } = useRoster();
+  const [editing, setEditing] = useState<RosterPlayer | null>(null);
+  const [open, setOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -26,57 +33,96 @@ export function Roster({ teamId }: { teamId?: string }) {
       getTeamMembersOnServer(Number(teamId))
         .then((list) => {
           setMembers(list);
-          setError('');
+          setMemberError('');
         })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the roster.'));
+        .catch((e) => setMemberError(e instanceof Error ? e.message : 'Could not load the staff.'));
     }, [teamId]),
   );
 
-  if (!teamId) return null;
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!members) return <ActivityIndicator color={palette.accent} />;
+  if (!teamId || !user) return null;
+  const staff = (members ?? []).filter((m) => m.role !== 'PLAYER');
 
-  const staff = members.filter((m) => m.role !== 'PLAYER');
-  const players = members.filter((m) => m.role === 'PLAYER');
+  function openEditor(player: RosterPlayer | null) {
+    setEditing(player);
+    setOpen(true);
+  }
 
   return (
     <View style={styles.list}>
+      <ErrorText>{memberError || rosterError}</ErrorText>
+
       <SectionTitle title={`Staff · ${staff.length}`} />
+      {members === null && !memberError ? <ActivityIndicator color={palette.accent} /> : null}
       {staff.map((m, i) => (
         <Reveal key={m.userId} index={i}>
-          <MemberRow member={m} />
+          <Card style={styles.row}>
+            <Avatar name={m.name} size={46} />
+            <View style={styles.text}>
+              <Text style={styles.name} numberOfLines={1}>
+                {m.name}
+              </Text>
+              <Text style={styles.meta}>{roleLabel(m.role)}</Text>
+            </View>
+            <Badge label={roleLabel(m.role).toUpperCase()} tone={ROLE_TONE[m.role] ?? 'neutral'} />
+          </Card>
         </Reveal>
       ))}
 
-      <SectionTitle title={`Players · ${players.length}`} />
-      {players.length === 0 ? (
-        <EmptyState icon="people" title="No players yet" body="Share the team code and players appear here as they join." />
-      ) : (
-        players.map((m, i) => (
-          <Reveal key={m.userId} index={staff.length + i}>
-            <MemberRow member={m} />
-          </Reveal>
-        ))
-      )}
-    </View>
-  );
-}
-
-function MemberRow({ member }: { member: MemberResult }) {
-  const isPlayer = member.role === 'PLAYER';
-  return (
-    <Card style={styles.row}>
-      <Avatar name={member.name} size={46} />
-      <View style={styles.text}>
-        <Text style={styles.name} numberOfLines={1}>
-          {member.name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {isPlayer ? `${positionLabel(member.position)} · ${member.height ?? '—'}` : roleLabel(member.role)}
-        </Text>
+      <View style={styles.playersHead}>
+        <SectionTitle title={`Players · ${roster?.length ?? 0}`} />
+        {editable ? <GradientButton label="Add player" icon="person-add" size="md" onPress={() => openEditor(null)} /> : null}
       </View>
-      <Badge label={isPlayer ? 'PLAYER' : roleLabel(member.role).toUpperCase()} tone={ROLE_TONE[member.role] ?? 'neutral'} />
-    </Card>
+      {roster === null && !rosterError ? <ActivityIndicator color={palette.accent} /> : null}
+      {roster && roster.length === 0 ? (
+        <EmptyState
+          icon="people"
+          title="No players yet"
+          body={editable ? 'Add your players here, or share the team code so they can join themselves.' : 'Players appear here once the manager adds them.'}
+        />
+      ) : null}
+      {roster?.map((p, i) => (
+        <Reveal key={p.id} index={staff.length + i}>
+          <Card style={styles.row} onPress={editable ? () => openEditor(p) : undefined}>
+            <View style={styles.jersey}>
+              <Text style={styles.jerseyText}>{p.jersey ?? '–'}</Text>
+            </View>
+            <View style={styles.text}>
+              <Text style={styles.name} numberOfLines={1}>
+                {p.name}
+              </Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {p.position ? positionLabel(p.position) : 'No position set'}
+              </Text>
+            </View>
+            {p.position ? <Badge label={positionShort(p.position)} tone="accent" /> : null}
+            {p.hasAccount ? (
+              <Ionicons name="checkmark-circle" size={20} color={palette.success} accessibilityLabel="Has joined the app" />
+            ) : (
+              <Ionicons name="time-outline" size={20} color={palette.faint} accessibilityLabel="Has not joined yet" />
+            )}
+          </Card>
+        </Reveal>
+      ))}
+      {roster && roster.length > 0 ? (
+        <View style={styles.legend}>
+          <Ionicons name="checkmark-circle" size={14} color={palette.success} />
+          <Text style={styles.legendText}>Joined the app</Text>
+          <Ionicons name="time-outline" size={14} color={palette.faint} />
+          <Text style={styles.legendText}>Not joined yet</Text>
+        </View>
+      ) : null}
+
+      {editable ? (
+        <RosterEditor
+          visible={open}
+          player={editing}
+          teamId={teamId}
+          userId={user.serverId}
+          onClose={() => setOpen(false)}
+          onSaved={reload}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -86,4 +132,9 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   name: { color: palette.text, fontSize: 16, fontWeight: '800' },
   meta: { color: palette.muted, fontSize: 13 },
+  playersHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  jersey: { width: 46, height: 46, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  jerseyText: { color: palette.accent, fontSize: 19, fontWeight: '900' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 4 },
+  legendText: { color: palette.muted, fontSize: 12, marginRight: 10 },
 });
