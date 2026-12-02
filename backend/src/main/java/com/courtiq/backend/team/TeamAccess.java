@@ -30,6 +30,10 @@ public class TeamAccess {
         return hasRole(userId, teamId, Role.MEDICAL);
     }
 
+    public boolean isCoach(Long userId, Long teamId) {
+        return hasRole(userId, teamId, Role.COACH);
+    }
+
     // Manager, head coach or team doctor: may see which body part an injured player has hurt.
     public boolean isStaff(Long userId, Long teamId) {
         return isManager(userId, teamId) || hasRole(userId, teamId, Role.COACH) || hasRole(userId, teamId, Role.MEDICAL);

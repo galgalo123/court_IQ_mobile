@@ -1,5 +1,8 @@
 package com.courtiq.backend.fixture;
 
+import com.courtiq.backend.footage.Footage;
+import com.courtiq.backend.footage.FootageRepository;
+import com.courtiq.backend.footage.FootageStore;
 import com.courtiq.backend.game.GameEventRepository;
 import com.courtiq.backend.roster.GameLineupRepository;
 import com.courtiq.backend.roster.OpponentPlayerRepository;
@@ -32,16 +35,20 @@ public class FixtureController {
     private final GameEventRepository events;
     private final GameLineupRepository lineups;
     private final OpponentPlayerRepository opponents;
+    private final FootageRepository footage;
+    private final FootageStore footageStore;
 
     public FixtureController(FixtureRepository fixtures, TeamRepository teams, TeamAccess access,
                              GameEventRepository events, GameLineupRepository lineups,
-                             OpponentPlayerRepository opponents) {
+                             OpponentPlayerRepository opponents, FootageRepository footage, FootageStore footageStore) {
         this.fixtures = fixtures;
         this.teams = teams;
         this.access = access;
         this.events = events;
         this.lineups = lineups;
         this.opponents = opponents;
+        this.footage = footage;
+        this.footageStore = footageStore;
     }
 
     // startsAt is an ISO-8601 instant, for example "2026-12-12T15:30:00Z".
@@ -133,6 +140,9 @@ public class FixtureController {
         events.deleteByFixtureId(id);
         lineups.deleteByFixtureId(id);
         opponents.deleteByFixtureId(id);
+        List<Footage> film = footage.findByFixtureIdOrderByAddedAtAsc(id);
+        footageStore.deleteAll(film);
+        footage.deleteAll(film);
         fixtures.delete(fixture);
         return ResponseEntity.noContent().build();
     }

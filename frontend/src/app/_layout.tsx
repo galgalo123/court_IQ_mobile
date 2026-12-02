@@ -56,6 +56,7 @@ function RootStack() {
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="game/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="season" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="film/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
       </Stack.Protected>
     </Stack>
   );

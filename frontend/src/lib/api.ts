@@ -536,3 +536,61 @@ export function deletePhotoOnServer(owner: PhotoOwner, id: number, userId: numbe
 export function photoUrl(src: PhotoSource | null | undefined): string | null {
   return src ? `${BASE_URL}/api/photos/${src.type.toLowerCase()}/${src.id}?v=${src.v}` : null;
 }
+
+// ---------- Game film ----------
+
+export type Footage = {
+  id: number;
+  fixtureId: number;
+  kind: 'LINK' | 'VIDEO';
+  title: string;
+  url: string | null; // for a link
+  videoPath: string | null; // for an uploaded video
+  sizeBytes: number | null;
+  addedBy: number;
+  addedAt: string;
+};
+
+export function getFootageOnServer(fixtureId: number, userId: number) {
+  return apiGet<Footage[]>(`/api/fixtures/${fixtureId}/footage?userId=${userId}`);
+}
+
+export function addFootageLinkOnServer(fixtureId: number, userId: number, title: string, url: string) {
+  return apiPost<Footage>(`/api/fixtures/${fixtureId}/footage/link`, { userId, title, url });
+}
+
+export function deleteFootageOnServer(footageId: number, userId: number) {
+  return apiDelete(`/api/footage/${footageId}?userId=${userId}`);
+}
+
+// Where an uploaded video streams from.
+export function footageVideoUrl(f: Footage): string | null {
+  return f.videoPath ? `${BASE_URL}${f.videoPath}` : null;
+}
+
+// Uploads a video file, reporting progress from 0 to 1. Uses XMLHttpRequest because fetch can't report
+// upload progress, and a full game can take minutes to send.
+export function uploadFootageOnServer(
+  fixtureId: number,
+  userId: number,
+  title: string,
+  file: { uri: string; name: string; type: string; blob?: Blob },
+  onProgress: (fraction: number) => void,
+): Promise<Footage> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE_URL}/api/fixtures/${fixtureId}/footage/video?userId=${userId}&title=${encodeURIComponent(title)}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText) as Footage);
+      else reject(new Error(xhr.responseText || `Upload failed (${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error(`Could not reach the server at ${BASE_URL}. Check your connection and try again.`));
+    const form = new FormData();
+    if (file.blob) form.append('file', file.blob, file.name);
+    else form.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+    xhr.send(form);
+  });
+}

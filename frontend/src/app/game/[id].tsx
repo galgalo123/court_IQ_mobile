@@ -15,6 +15,7 @@ import { leagueName } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useGameLog } from '@/lib/use-game-log';
 import { Ring } from '@/components/charts';
+import { GameFilm } from '@/components/game-film';
 
 type Tab = 'box' | 'team' | 'leaders' | 'plays';
 type Side = 'us' | 'opp';
@@ -194,6 +195,8 @@ export default function GameScreen() {
 
           <ErrorText>{error}</ErrorText>
           {!log && !error ? <ActivityIndicator color={palette.accent} /> : null}
+
+          {status === 'FINAL' ? <GameFilm fixtureId={fixtureId} /> : null}
 
           {log && !hasStats ? (
             <EmptyState
