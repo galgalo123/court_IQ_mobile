@@ -378,3 +378,91 @@ export type GameLog = {
 export function getGameLogOnServer(fixtureId: number, userId: number) {
   return apiGet<GameLog>(`/api/fixtures/${fixtureId}/events?userId=${userId}`);
 }
+
+// ---------- Medical ----------
+
+export type InjuryStatus = 'OUT' | 'RECOVERING' | 'RESTRICTED' | 'CLEARED';
+export type AvailabilityStatus = 'AVAILABLE' | Exclude<InjuryStatus, 'CLEARED'>;
+export type Severity = 'MINOR' | 'MODERATE' | 'SEVERE';
+export type OutUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
+
+// The full record. Only the team doctor receives these.
+export type Injury = {
+  id: number;
+  rosterPlayerId: number;
+  playerName: string;
+  jersey: number | null;
+  bodyPart: string;
+  diagnosis: string | null;
+  severity: Severity;
+  status: InjuryStatus;
+  injuredOn: string; // YYYY-MM-DD
+  expectedOut: number | null;
+  expectedOutUnit: OutUnit | null;
+  expectedReturn: string | null;
+  treatment: string | null;
+  doctorNotes: string | null;
+  playerNote: string | null;
+  followUpOn: string | null;
+  clearedOn: string | null;
+  updatedAt: string;
+};
+
+export type InjuryInput = {
+  rosterPlayerId: number;
+  bodyPart: string;
+  diagnosis?: string;
+  severity: Severity;
+  status: Exclude<InjuryStatus, 'CLEARED'>;
+  injuredOn: string;
+  expectedOut?: number | null;
+  expectedOutUnit?: OutUnit | null;
+  treatment?: string;
+  doctorNotes?: string;
+  playerNote?: string;
+  followUpOn?: string | null;
+};
+
+// What everyone on the team sees. bodyPart is only sent to staff.
+export type Availability = {
+  rosterPlayerId: number;
+  name: string;
+  jersey: number | null;
+  position: string | null;
+  status: AvailabilityStatus;
+  expectedReturn: string | null;
+  bodyPart: string | null;
+};
+
+export type MyHealth = {
+  status: AvailabilityStatus;
+  expectedReturn: string | null;
+  bodyPart: string | null;
+  playerNote: string | null;
+  injuredOn: string | null;
+  followUpOn: string | null;
+};
+
+export function getInjuriesOnServer(teamId: string, userId: number) {
+  return apiGet<Injury[]>(`/api/teams/${teamId}/injuries?userId=${userId}`);
+}
+
+export function createInjuryOnServer(teamId: string, userId: number, input: InjuryInput) {
+  return apiPost<Injury>(`/api/teams/${teamId}/injuries`, { userId, ...input });
+}
+
+export function updateInjuryOnServer(injuryId: number, userId: number, input: InjuryInput) {
+  return apiPut<Injury>(`/api/injuries/${injuryId}`, { userId, ...input });
+}
+
+export function clearInjuryOnServer(injuryId: number, userId: number, playerNote?: string) {
+  return apiPost<Injury>(`/api/injuries/${injuryId}/clear`, { userId, playerNote });
+}
+
+export function getAvailabilityOnServer(teamId: string, userId: number) {
+  return apiGet<Availability[]>(`/api/teams/${teamId}/availability?userId=${userId}`);
+}
+
+export function getMyHealthOnServer(teamId: string, userId: number) {
+  return apiGet<MyHealth>(`/api/teams/${teamId}/my-health?userId=${userId}`);
+}

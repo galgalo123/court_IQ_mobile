@@ -6,9 +6,11 @@ import { Avatar, Badge, Card, EmptyState, ErrorText, GradientButton, Ionicons, R
 import { RosterEditor } from '@/components/roster-editor';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
+import { STATUS_INFO } from '@/features/medical';
 import { positionLabel, positionShort } from '@/features/profile';
 import { APP_ROLE, ROLE_LABEL } from '@/features/roles';
 import { getTeamMembersOnServer, type MemberResult, type RosterPlayer } from '@/lib/api';
+import { useAvailability } from '@/lib/use-medical';
 import { useRoster } from '@/lib/use-roster';
 
 const ROLE_TONE: Record<string, Tone> = { MANAGER: 'accent', COACH: 'violet', MEDICAL: 'info' };
@@ -24,6 +26,8 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
   const [members, setMembers] = useState<MemberResult[] | null>(null);
   const [memberError, setMemberError] = useState('');
   const { roster, error: rosterError, reload } = useRoster();
+  const { availability } = useAvailability();
+  const statusOf = (id: number) => availability?.find((a) => a.rosterPlayerId === id);
   const [editing, setEditing] = useState<RosterPlayer | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -94,7 +98,12 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
                 {p.position ? positionLabel(p.position) : 'No position set'}
               </Text>
             </View>
-            {p.position ? <Badge label={positionShort(p.position)} tone="accent" /> : null}
+            {(() => {
+              const a = statusOf(p.id);
+              if (!a || a.status === 'AVAILABLE') return p.position ? <Badge label={positionShort(p.position)} tone="accent" /> : null;
+              const info = STATUS_INFO[a.status];
+              return <Badge label={info.label.toUpperCase()} tone={info.tone} icon="medkit" />;
+            })()}
             {p.hasAccount ? (
               <Ionicons name="checkmark-circle" size={20} color={palette.success} accessibilityLabel="Has joined the app" />
             ) : (

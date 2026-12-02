@@ -12,8 +12,17 @@ const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 const MINUTES = [0, 15, 30, 45];
 
 // A calendar and tip-off time picker built from plain views, so it works the same on Android, iOS and web.
-// Past dates are allowed, so the manager can add games that were already played.
-export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
+// Past dates are allowed, so the manager can add games that were already played. With withTime={false} it
+// picks a day only, for example an injury date.
+export function DateTimePicker({
+  value,
+  onChange,
+  withTime = true,
+}: {
+  value: Date;
+  onChange: (d: Date) => void;
+  withTime?: boolean;
+}) {
   const [view, setView] = useState({ year: value.getFullYear(), month: value.getMonth() });
 
   const first = new Date(view.year, view.month, 1);
@@ -50,7 +59,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d:
       <View style={styles.summaryRow}>
         <Ionicons name="calendar" size={18} color={palette.accent} />
         <Text style={styles.summary}>
-          {formatDay(value)} · {formatTime(value)}
+          {withTime ? `${formatDay(value)} · ${formatTime(value)}` : formatDay(value)}
         </Text>
       </View>
 
@@ -83,31 +92,35 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d:
         )}
       </View>
 
-      <Text style={styles.label}>TIP-OFF HOUR</Text>
-      <View style={styles.chips}>
-        {HOURS.map((h) => {
-          const on = value.getHours() === h;
-          return (
-            <Pressable key={h} onPress={() => pickTime(h, value.getMinutes())} style={[styles.chip, on && styles.chipOn]}>
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                {h % 12 === 0 ? 12 : h % 12}
-                {h < 12 ? 'am' : 'pm'}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Text style={styles.label}>MINUTES</Text>
-      <View style={styles.chips}>
-        {MINUTES.map((m) => {
-          const on = value.getMinutes() === m;
-          return (
-            <Pressable key={m} onPress={() => pickTime(value.getHours(), m)} style={[styles.chip, on && styles.chipOn]}>
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>:{m.toString().padStart(2, '0')}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {withTime ? (
+        <>
+          <Text style={styles.label}>TIP-OFF HOUR</Text>
+          <View style={styles.chips}>
+            {HOURS.map((h) => {
+              const on = value.getHours() === h;
+              return (
+                <Pressable key={h} onPress={() => pickTime(h, value.getMinutes())} style={[styles.chip, on && styles.chipOn]}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                    {h % 12 === 0 ? 12 : h % 12}
+                    {h < 12 ? 'am' : 'pm'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.label}>MINUTES</Text>
+          <View style={styles.chips}>
+            {MINUTES.map((m) => {
+              const on = value.getMinutes() === m;
+              return (
+                <Pressable key={m} onPress={() => pickTime(value.getHours(), m)} style={[styles.chip, on && styles.chipOn]}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>:{m.toString().padStart(2, '0')}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }

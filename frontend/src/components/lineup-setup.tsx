@@ -5,8 +5,9 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Badge, ErrorText, GradientButton, IconButton, Ionicons, PressableScale, Reveal, Screen } from '@/components/kit';
 import { palette } from '@/constants/palette';
 import { formatWhen } from '@/features/fixtures';
+import { cannotPlay, formatDate, STATUS_INFO } from '@/features/medical';
 import { positionShort } from '@/features/profile';
-import { saveLineupOnServer, type Fixture, type LineupPlayer, type RosterPlayer } from '@/lib/api';
+import { saveLineupOnServer, type Availability, type Fixture, type LineupPlayer, type RosterPlayer } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
 
 type Row = { player: RosterPlayer; dressed: boolean; jersey: string; starter: boolean };
@@ -18,6 +19,7 @@ export function LineupSetup({
   fixture,
   roster,
   saved,
+  availability,
   userId,
   onBack,
   onStart,
@@ -25,17 +27,23 @@ export function LineupSetup({
   fixture: Fixture;
   roster: RosterPlayer[];
   saved: LineupPlayer[];
+  availability: Availability[];
   userId: number;
   onBack: () => void;
   onStart: (lineup: LineupPlayer[]) => void;
 }) {
   // Start from the saved line-up if there is one, otherwise everyone dressed in their usual number.
+  const statusOf = (id: number) => availability.find((a) => a.rosterPlayerId === id);
+  const ruledOut = (id: number) => {
+    const a = statusOf(id);
+    return !!a && cannotPlay(a.status);
+  };
   const [rows, setRows] = useState<Row[]>(() =>
     roster.map((player) => {
       const s = saved.find((l) => l.rosterPlayerId === player.id);
       return {
         player,
-        dressed: saved.length === 0 ? true : !!s,
+        dressed: ruledOut(player.id) ? false : saved.length === 0 ? true : !!s,
         jersey: (s?.jersey ?? player.jersey)?.toString() ?? '',
         starter: !!s?.starter,
       };
@@ -54,11 +62,19 @@ export function LineupSetup({
   }
 
   function toggleDressed(r: Row) {
+    if (ruledOut(r.player.id)) {
+      haptics.warning();
+      return setError(`${r.player.name} is injured and hasn’t been cleared by the team doctor.`);
+    }
     haptics.select();
     update(r.player.id, { dressed: !r.dressed, starter: r.dressed ? false : r.starter });
   }
 
   function toggleStarter(r: Row) {
+    if (ruledOut(r.player.id)) {
+      haptics.warning();
+      return setError(`${r.player.name} is injured and hasn’t been cleared by the team doctor.`);
+    }
     if (!r.starter && starters >= STARTERS) {
       haptics.warning();
       return setError('You already have five starters. Tap a starter’s star to swap them out.');
@@ -133,7 +149,20 @@ export function LineupSetup({
                 <Text style={[styles.name, !r.dressed && styles.dim]} numberOfLines={1}>
                   {r.player.name}
                 </Text>
-                <Text style={styles.meta}>{positionShort(r.player.position) || 'No position'}</Text>
+                {(() => {
+                  const a = statusOf(r.player.id);
+                  if (!a || a.status === 'AVAILABLE') {
+                    return <Text style={styles.meta}>{positionShort(r.player.position) || 'No position'}</Text>;
+                  }
+                  const info = STATUS_INFO[a.status];
+                  return (
+                    <Text style={[styles.meta, { color: cannotPlay(a.status) ? palette.error : palette.warning }]} numberOfLines={1}>
+                      {info.label}
+                      {a.bodyPart ? ` · ${a.bodyPart}` : ''}
+                      {a.expectedReturn ? ` · back ${formatDate(a.expectedReturn)}` : ''}
+                    </Text>
+                  );
+                })()}
               </PressableScale>
 
               <View style={[styles.jerseyWrap, clash && styles.jerseyClash]}>

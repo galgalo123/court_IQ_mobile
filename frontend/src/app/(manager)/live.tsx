@@ -14,6 +14,7 @@ import type { GameState, Player } from '@/features/game/types';
 import { positionShort } from '@/features/profile';
 import { getLineupOnServer, type Fixture, type LineupPlayer } from '@/lib/api';
 import { useFixtures } from '@/lib/use-fixtures';
+import { useAvailability } from '@/lib/use-medical';
 import { useRoster } from '@/lib/use-roster';
 
 type Stage =
@@ -26,6 +27,7 @@ export default function LiveScreen() {
   const { user } = useAuth();
   const { fixtures, error: fixtureError } = useFixtures();
   const { roster, error: rosterError } = useRoster();
+  const { availability } = useAvailability();
   const [stage, setStage] = useState<Stage>({ kind: 'pick' });
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -103,6 +105,7 @@ export default function LiveScreen() {
         fixture={stage.fixture}
         roster={roster}
         saved={stage.saved}
+        availability={availability ?? []}
         userId={user.serverId}
         onBack={() => setStage({ kind: 'pick' })}
         onStart={(lineup) => setStage({ kind: 'game', fixture: stage.fixture, lineup, saved: null })}

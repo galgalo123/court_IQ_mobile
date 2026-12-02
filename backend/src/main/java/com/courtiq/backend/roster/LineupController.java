@@ -2,6 +2,8 @@ package com.courtiq.backend.roster;
 
 import com.courtiq.backend.fixture.Fixture;
 import com.courtiq.backend.fixture.FixtureRepository;
+import com.courtiq.backend.medical.Injury;
+import com.courtiq.backend.medical.InjuryRepository;
 import com.courtiq.backend.team.TeamAccess;
 import java.util.HashSet;
 import java.util.List;
@@ -29,13 +31,15 @@ public class LineupController {
     private final RosterPlayerRepository roster;
     private final FixtureRepository fixtures;
     private final TeamAccess access;
+    private final InjuryRepository injuries;
 
     public LineupController(GameLineupRepository lineups, RosterPlayerRepository roster, FixtureRepository fixtures,
-                            TeamAccess access) {
+                            TeamAccess access, InjuryRepository injuries) {
         this.lineups = lineups;
         this.roster = roster;
         this.fixtures = fixtures;
         this.access = access;
+        this.injuries = injuries;
     }
 
     public record LineupEntry(Long rosterPlayerId, Integer jersey, boolean starter) {}
@@ -67,6 +71,11 @@ public class LineupController {
 
         Map<Long, RosterPlayer> teamRoster = roster.findByTeamIdAndActiveTrue(fixture.getTeamId()).stream()
                 .collect(Collectors.toMap(RosterPlayer::getId, Function.identity()));
+        // Players the doctor has ruled out (out or recovering) can't be dressed until they are cleared.
+        Set<Long> ruledOut = injuries.findByTeamIdAndStatusNot(fixture.getTeamId(), Injury.Status.CLEARED).stream()
+                .filter(i -> i.getStatus() == Injury.Status.OUT || i.getStatus() == Injury.Status.RECOVERING)
+                .map(Injury::getRosterPlayerId)
+                .collect(Collectors.toSet());
         Set<Long> seenPlayers = new HashSet<>();
         Set<Integer> seenJerseys = new HashSet<>();
         long starters = 0;
@@ -74,6 +83,9 @@ public class LineupController {
             RosterPlayer p = e.rosterPlayerId() == null ? null : teamRoster.get(e.rosterPlayerId());
             if (p == null) return ResponseEntity.badRequest().body("every player must be on the team's roster");
             if (!seenPlayers.add(p.getId())) return ResponseEntity.badRequest().body(p.getName() + " is listed twice");
+            if (ruledOut.contains(p.getId())) {
+                return ResponseEntity.badRequest().body(p.getName() + " is injured and hasn't been cleared by the team doctor");
+            }
             if (e.jersey() == null || e.jersey() < 0 || e.jersey() > 99) {
                 return ResponseEntity.badRequest().body("give " + p.getName() + " a jersey number from 0 to 99");
             }

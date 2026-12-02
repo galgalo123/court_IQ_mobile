@@ -1,5 +1,7 @@
 package com.courtiq.backend.team;
 
+import com.courtiq.backend.user.Role;
+import com.courtiq.backend.user.UserRepository;
 import org.springframework.stereotype.Component;
 
 // Answers "who may do what" on a team. The caller's user id stands in for a login token until
@@ -8,9 +10,11 @@ import org.springframework.stereotype.Component;
 public class TeamAccess {
 
     private final TeamMemberRepository memberships;
+    private final UserRepository users;
 
-    public TeamAccess(TeamMemberRepository memberships) {
+    public TeamAccess(TeamMemberRepository memberships, UserRepository users) {
         this.memberships = memberships;
+        this.users = users;
     }
 
     public boolean isManager(Long userId, Long teamId) {
@@ -19,5 +23,19 @@ public class TeamAccess {
 
     public boolean isMember(Long userId, Long teamId) {
         return userId != null && teamId != null && memberships.existsByUserIdAndTeamId(userId, teamId);
+    }
+
+    // The team doctor: the only person who sees and edits detailed medical records.
+    public boolean isMedical(Long userId, Long teamId) {
+        return hasRole(userId, teamId, Role.MEDICAL);
+    }
+
+    // Manager, head coach or team doctor: may see which body part an injured player has hurt.
+    public boolean isStaff(Long userId, Long teamId) {
+        return isManager(userId, teamId) || hasRole(userId, teamId, Role.COACH) || hasRole(userId, teamId, Role.MEDICAL);
+    }
+
+    private boolean hasRole(Long userId, Long teamId, Role role) {
+        return isMember(userId, teamId) && users.findById(userId).map(u -> u.getRole() == role).orElse(false);
     }
 }
