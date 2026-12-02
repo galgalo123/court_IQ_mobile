@@ -5,6 +5,7 @@ import { AvailabilityRow, useInjuryEditor } from '@/components/availability-row'
 import { Avatar, Card, EmptyState, ErrorText, GradientButton, IconBubble, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotos } from '@/contexts/photos-context';
 import { greeting } from '@/features/fixtures';
 import { dayFromToday, formatDate, relativeDays } from '@/features/medical';
 import { useAvailability, useInjuries } from '@/lib/use-medical';
@@ -12,6 +13,7 @@ import { useAvailability, useInjuries } from '@/lib/use-medical';
 // The team doctor's overview: who is available, who is injured, and which follow-ups are coming up.
 export default function MedicalHome() {
   const { user } = useAuth();
+  const photos = usePhotos();
   const { availability, error, reload } = useAvailability();
   const { injuries, error: injuryError, reload: reloadInjuries } = useInjuries();
   const { open, editor } = useInjuryEditor(injuries, () => {
@@ -33,7 +35,7 @@ export default function MedicalHome() {
     <Screen
       kicker={`TEAM DOCTOR · ${user.team.name.toUpperCase()}`}
       title={`${greeting()}, Doc`}
-      right={<Avatar name={user.name} size={48} ring />}
+      right={<Avatar name={user.name} size={48} ring uri={photos.user(user.serverId)} />}
     >
       <ErrorText>{error || injuryError}</ErrorText>
       {availability === null && !error ? <ActivityIndicator color={palette.accent} /> : null}

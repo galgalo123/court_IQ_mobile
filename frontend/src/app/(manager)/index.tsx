@@ -18,6 +18,7 @@ import { LastGameSpotlight, NoGamesCard } from '@/components/last-game';
 import { NextGameHero } from '@/components/next-game-hero';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotos } from '@/contexts/photos-context';
 import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
@@ -32,6 +33,7 @@ const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/l
 
 export default function ManagerHome() {
   const { user } = useAuth();
+  const photos = usePhotos();
   const { fixtures } = useFixtures();
   const { summary } = useSeason();
   if (!user) return null;
@@ -47,7 +49,7 @@ export default function ManagerHome() {
       kicker={team.name.toUpperCase()}
       title={`${greeting()}, ${firstName}`}
       subtitle={leagueNames(team.leagueIds)}
-      right={<Avatar name={user.name} size={48} ring />}
+      right={<Avatar name={user.name} size={48} ring uri={photos.user(user.serverId)} />}
     >
       <Reveal index={0}>
         {next ? (

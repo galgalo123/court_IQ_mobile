@@ -506,3 +506,33 @@ export function getAvailabilityOnServer(teamId: string, userId: number) {
 export function getMyHealthOnServer(teamId: string, userId: number) {
   return apiGet<MyHealth>(`/api/teams/${teamId}/my-health?userId=${userId}`);
 }
+
+// ---------- Photos ----------
+
+export type PhotoOwner = 'user' | 'roster' | 'team';
+
+// Where a photo is stored and its version; the version changes whenever the photo is replaced.
+export type PhotoSource = { type: string; id: number; v: number };
+
+export type PhotoIndex = {
+  team: PhotoSource | null;
+  users: Record<string, PhotoSource>;
+  roster: Record<string, PhotoSource>;
+};
+
+export function getPhotosOnServer(teamId: string | number, userId: number) {
+  return apiGet<PhotoIndex>(`/api/teams/${teamId}/photos?userId=${userId}`);
+}
+
+export function uploadPhotoOnServer(owner: PhotoOwner, id: number, userId: number, base64: string, contentType: string) {
+  return apiPut<PhotoSource>(`/api/photos/${owner}/${id}`, { userId, base64, contentType });
+}
+
+export function deletePhotoOnServer(owner: PhotoOwner, id: number, userId: number) {
+  return apiDelete(`/api/photos/${owner}/${id}?userId=${userId}`);
+}
+
+// The image address for a photo; the version makes the phone fetch a fresh copy after a change.
+export function photoUrl(src: PhotoSource | null | undefined): string | null {
+  return src ? `${BASE_URL}/api/photos/${src.type.toLowerCase()}/${src.id}?v=${src.v}` : null;
+}

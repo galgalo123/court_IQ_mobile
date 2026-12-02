@@ -6,6 +6,7 @@ import { Avatar, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit
 import { LastGameSpotlight, NoGamesCard } from '@/components/last-game';
 import { NextGameHero } from '@/components/next-game-hero';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotos } from '@/contexts/photos-context';
 import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
@@ -13,6 +14,7 @@ import { useSeason } from '@/lib/use-season';
 
 export default function CoachHome() {
   const { user } = useAuth();
+  const photos = usePhotos();
   const { fixtures } = useFixtures();
   const { summary } = useSeason();
   if (!user) return null;
@@ -25,7 +27,7 @@ export default function CoachHome() {
       kicker={`HEAD COACH · ${user.team.name.toUpperCase()}`}
       title={`${greeting()}, Coach`}
       subtitle={leagueNames(user.team.leagueIds)}
-      right={<Avatar name={user.name} size={48} ring />}
+      right={<Avatar name={user.name} size={48} ring uri={photos.user(user.serverId)} />}
     >
       <Reveal index={0}>
         {upcoming[0] ? (

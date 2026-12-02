@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 
 import { palette } from '@/constants/palette';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
+import { PhotosProvider } from '@/contexts/photos-context';
 
 // Keep the splash screen up until the icon font is ready, so icons never flash in empty.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -22,7 +23,9 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <RootStack />
+      <PhotosProvider>
+        <RootStack />
+      </PhotosProvider>
     </AuthProvider>
   );
 }

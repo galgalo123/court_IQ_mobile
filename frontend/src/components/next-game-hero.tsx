@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Badge, GradientButton, HeroCard, Ionicons } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
+import { usePhotos } from '@/contexts/photos-context';
 import { formatWhen, HOME_AWAY_LABEL } from '@/features/fixtures';
 import { leagueName } from '@/features/league';
 import type { Fixture } from '@/lib/api';
@@ -25,6 +26,7 @@ function countdown(ms: number) {
 // The big card at the top of Home: who's next, where, and how long until tip-off.
 export function NextGameHero({ fixture, teamName, action }: { fixture: Fixture; teamName: string; action?: ReactNode }) {
   const now = useNow(30000);
+  const photos = usePhotos();
   const live = fixture.status === 'LIVE';
   const left = new Date(fixture.startsAt).getTime() - now;
   const { days, hours, mins } = countdown(left);
@@ -38,7 +40,7 @@ export function NextGameHero({ fixture, teamName, action }: { fixture: Fixture; 
 
       <View style={styles.matchup}>
         <View style={styles.side}>
-          <Avatar name={teamName} size={58} />
+          <Avatar name={teamName} size={58} uri={photos.teamLogo} square={!!photos.teamLogo} />
           <Text style={styles.team} numberOfLines={2}>
             {teamName}
           </Text>

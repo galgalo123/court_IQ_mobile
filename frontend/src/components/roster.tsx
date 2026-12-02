@@ -6,6 +6,7 @@ import { Avatar, Badge, Card, EmptyState, ErrorText, GradientButton, Ionicons, R
 import { RosterEditor } from '@/components/roster-editor';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotos } from '@/contexts/photos-context';
 import { STATUS_INFO } from '@/features/medical';
 import { positionLabel, positionShort } from '@/features/profile';
 import { APP_ROLE, ROLE_LABEL } from '@/features/roles';
@@ -23,6 +24,7 @@ function roleLabel(serverRole: string) {
 // Staff from the team's accounts, then the playing roster. With `editable`, the manager can add and edit players.
 export function Roster({ teamId, editable = false }: { teamId?: string; editable?: boolean }) {
   const { user } = useAuth();
+  const photos = usePhotos();
   const [members, setMembers] = useState<MemberResult[] | null>(null);
   const [memberError, setMemberError] = useState('');
   const { roster, error: rosterError, reload } = useRoster();
@@ -60,7 +62,7 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
       {staff.map((m, i) => (
         <Reveal key={m.userId} index={i}>
           <Card style={styles.row}>
-            <Avatar name={m.name} size={46} />
+            <Avatar name={m.name} size={46} uri={photos.user(m.userId)} />
             <View style={styles.text}>
               <Text style={styles.name} numberOfLines={1}>
                 {m.name}
@@ -87,9 +89,20 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
       {roster?.map((p, i) => (
         <Reveal key={p.id} index={staff.length + i}>
           <Card style={styles.row} onPress={editable ? () => openEditor(p) : undefined}>
-            <View style={styles.jersey}>
-              <Text style={styles.jerseyText}>{p.jersey ?? '–'}</Text>
-            </View>
+            {photos.roster(p.id) ? (
+              <View>
+                <Avatar name={p.name} size={46} uri={photos.roster(p.id)} />
+                {p.jersey !== null ? (
+                  <View style={styles.jerseyBadge}>
+                    <Text style={styles.jerseyBadgeText}>{p.jersey}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.jersey}>
+                <Text style={styles.jerseyText}>{p.jersey ?? '–'}</Text>
+              </View>
+            )}
             <View style={styles.text}>
               <Text style={styles.name} numberOfLines={1}>
                 {p.name}
@@ -144,6 +157,8 @@ const styles = StyleSheet.create({
   playersHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   jersey: { width: 46, height: 46, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
   jerseyText: { color: palette.accent, fontSize: 19, fontWeight: '900' },
+  jerseyBadge: { position: 'absolute', right: -6, bottom: -4, minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: palette.surface },
+  jerseyBadgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 4 },
   legendText: { color: palette.muted, fontSize: 12, marginRight: 10 },
 });

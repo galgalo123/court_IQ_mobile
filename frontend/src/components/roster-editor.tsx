@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EditablePhoto } from '@/components/editable-photo';
 import { ErrorText, GhostButton, GradientButton, IconButton, PressableScale } from '@/components/kit';
 import { Field } from '@/components/ui';
 import { palette } from '@/constants/palette';
+import { usePhotos } from '@/contexts/photos-context';
 import { POSITIONS } from '@/features/profile';
 import {
   addRosterPlayerOnServer,
@@ -40,6 +42,7 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const photos = usePhotos();
 
   async function run(action: () => Promise<unknown>) {
     setError('');
@@ -93,6 +96,14 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {player ? (
+            <View style={styles.photo}>
+              <EditablePhoto owner="roster" id={player.id} name={player.name} uri={photos.roster(player.id)} size={88} label={`Photo of ${player.name}`} />
+              <Text style={styles.hint}>
+                {player.hasAccount ? 'Players can also change their photo from their own profile.' : 'Tap to add a photo until they join the app.'}
+              </Text>
+            </View>
+          ) : null}
           <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} placeholder="e.g. Brian Oduor" />
 
           <Text style={styles.label}>Position</Text>
@@ -156,6 +167,7 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.borderStrong, marginTop: 8 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
   kicker: { color: palette.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1.6 },
+  photo: { alignItems: 'center', gap: 8, marginBottom: 4 },
   title: { color: palette.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
   content: { padding: 20, gap: 14, paddingBottom: 60 },
   label: { color: palette.muted, fontSize: 13, fontWeight: '700' },

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, type ComponentProps, type ReactNode } from 'react';
+import { Image } from 'expo-image';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -306,7 +307,22 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
 
 // ---------- Small pieces ----------
 
-export function Avatar({ name, size = 44, ring = false }: { name: string; size?: number; ring?: boolean }) {
+// A person's (or team's) photo, or their initials on a colour picked from their name when there is no
+// photo or it can't load. `square` rounds the corners instead of making a circle, for team logos.
+export function Avatar({
+  name,
+  size = 44,
+  ring = false,
+  uri,
+  square = false,
+}: {
+  name: string;
+  size?: number;
+  ring?: boolean;
+  uri?: string | null;
+  square?: boolean;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
   const initials =
     name
       .split(' ')
@@ -314,16 +330,29 @@ export function Avatar({ name, size = 44, ring = false }: { name: string; size?:
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase())
       .join('') || '?';
+  const radius = square ? size * 0.28 : size / 2;
+  const showPhoto = !!uri && failed !== uri;
   return (
-    <View style={ring ? [styles.ring, { borderRadius: size / 2 + 4 }] : undefined}>
-      <LinearGradient
-        colors={avatarGradient(name)}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{initials}</Text>
-      </LinearGradient>
+    <View style={ring ? [styles.ring, { borderRadius: radius + 4 }] : undefined}>
+      {showPhoto ? (
+        <Image
+          source={{ uri }}
+          style={{ width: size, height: size, borderRadius: radius, backgroundColor: palette.raised }}
+          contentFit="cover"
+          transition={200}
+          onError={() => setFailed(uri)}
+          accessibilityLabel={`Photo of ${name}`}
+        />
+      ) : (
+        <LinearGradient
+          colors={avatarGradient(name)}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ width: size, height: size, borderRadius: radius, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{initials}</Text>
+        </LinearGradient>
+      )}
     </View>
   );
 }

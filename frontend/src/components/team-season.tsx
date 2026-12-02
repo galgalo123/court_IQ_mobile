@@ -20,6 +20,7 @@ import {
   type IconName,
 } from '@/components/kit';
 import { palette } from '@/constants/palette';
+import { usePhotos } from '@/contexts/photos-context';
 import { pct } from '@/features/game/boxscore';
 import {
   avg,
@@ -250,13 +251,14 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
 
 // One player's season: averages and every game they played.
 function PlayerSheet({ player, onClose }: { player: PlayerSeason | null; onClose: () => void }) {
+  const photos = usePhotos();
   return (
     <Modal visible={!!player} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.sheet}>
         {player ? (
           <ScrollView contentContainerStyle={styles.sheetBody}>
             <View style={styles.sheetHead}>
-              <Avatar name={player.player.name} size={52} ring />
+              <Avatar name={player.player.name} size={52} ring uri={photos.roster(player.player.id)} />
               <View style={styles.flex}>
                 <Text style={styles.sheetName} numberOfLines={1}>
                   {player.player.name}

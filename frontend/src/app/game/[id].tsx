@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Badge, Card, EmptyState, ErrorText, IconButton, Ionicons, PulseDot, Reveal, Segmented, type IconName } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotos } from '@/contexts/photos-context';
 import { formatWhen } from '@/features/fixtures';
 import { buildBoxScore, minutes, pct, tracksOpponent, trueShooting, UNKNOWN, type PlayerBox, type PlayLine, type TeamBox } from '@/features/game/boxscore';
 import { leagueName } from '@/features/league';
@@ -69,6 +70,7 @@ export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const fixtureId = Number(id);
   const { user } = useAuth();
+  const photos = usePhotos();
   const { fixtures } = useFixtures();
   const { log, lineup, opponents, error, updatedAt } = useGameLog(fixtureId);
   const [tab, setTab] = useState<Tab>('box');
@@ -136,7 +138,7 @@ export default function GameScreen() {
               </View>
               <View style={styles.scoreRow}>
                 <View style={styles.side}>
-                  <Avatar name={teamName} size={48} />
+                  <Avatar name={teamName} size={48} uri={photos.teamLogo} square={!!photos.teamLogo} />
                   <Text style={styles.team} numberOfLines={2}>
                     {teamName}
                   </Text>
