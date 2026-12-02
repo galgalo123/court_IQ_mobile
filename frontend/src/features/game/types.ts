@@ -26,7 +26,8 @@ export type StatKind =
   | 'FG3_MADE' | 'FG3_MISS'
   | 'FT_MADE' | 'FT_MISS'
   | 'OREB' | 'DREB'
-  | 'STL' | 'BLK' | 'TO' | 'FOUL';
+  | 'STL' | 'BLK' | 'TO'
+  | 'FOUL' | 'FOUL_T' | 'FOUL_U' | 'FOUL_D'; // personal, technical, unsportsmanlike, disqualifying
 
 // A recorded stat, as shown in the play-by-play and used for player totals.
 export type GameEvent = {

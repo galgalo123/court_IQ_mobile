@@ -49,7 +49,10 @@ export function playerLine(events: GameEvent[], playerId: string, minutesSeconds
       case 'STL': line.stl++; break;
       case 'BLK': line.blk++; break;
       case 'TO': line.tov++; break;
-      case 'FOUL': line.fouls++; break;
+      case 'FOUL':
+      case 'FOUL_T':
+      case 'FOUL_U':
+      case 'FOUL_D': line.fouls++; break;
     }
   }
   return line;

@@ -30,7 +30,7 @@ public class GameEventController {
     static final Map<String, Integer> POINTS = Map.of("FG2_MADE", 2, "FG3_MADE", 3, "FT_MADE", 1);
     private static final Set<String> STATS = Set.of(
             "FG2_MADE", "FG2_MISS", "FG3_MADE", "FG3_MISS", "FT_MADE", "FT_MISS",
-            "OREB", "DREB", "STL", "BLK", "TO", "FOUL");
+            "OREB", "DREB", "STL", "BLK", "TO", "FOUL", "FOUL_T", "FOUL_U", "FOUL_D");
     private static final Set<String> TYPES;
     static {
         Set<String> all = new HashSet<>(STATS);

@@ -33,14 +33,17 @@ const PLAY_TEXT: Record<string, string> = {
   STL: 'steal',
   BLK: 'block',
   TO: 'turnover',
-  FOUL: 'foul',
+  FOUL: 'personal foul',
+  FOUL_T: 'technical foul',
+  FOUL_U: 'unsportsmanlike foul',
+  FOUL_D: 'disqualifying foul',
 };
 
 const PLAY_ICON: Record<string, IconName> = {
   FG2_MADE: 'basketball', FG3_MADE: 'basketball', FT_MADE: 'basketball',
   FG2_MISS: 'close-circle-outline', FG3_MISS: 'close-circle-outline', FT_MISS: 'close-circle-outline',
   OREB: 'arrow-up-circle', DREB: 'arrow-down-circle', STL: 'hand-left', BLK: 'hand-right',
-  TO: 'swap-horizontal', FOUL: 'flag', SUB: 'repeat',
+  TO: 'swap-horizontal', FOUL: 'flag', FOUL_T: 'flag', FOUL_U: 'warning', FOUL_D: 'ban', SUB: 'repeat',
 };
 
 const COLUMNS: { key: string; label: string; width: number; value: (p: PlayerBox) => string }[] = [

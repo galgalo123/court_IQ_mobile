@@ -1,4 +1,5 @@
 import type { ServerGameEvent } from '@/lib/api';
+import { isFoul } from './fouls';
 
 // Builds a box score for both teams from a game's event log, the same way for a live game or a finished one.
 // Undone events (VOID) are left out, assists only count if their basket still stands, minutes come from
@@ -60,7 +61,7 @@ export type BoxScore = {
 };
 
 const POINTS: Record<string, number> = { FG2_MADE: 2, FG3_MADE: 3, FT_MADE: 1 };
-const STAT_TYPES = new Set(['FG2_MADE', 'FG2_MISS', 'FG3_MADE', 'FG3_MISS', 'FT_MADE', 'FT_MISS', 'OREB', 'DREB', 'STL', 'BLK', 'TO', 'FOUL']);
+const STAT_TYPES = new Set(['FG2_MADE', 'FG2_MISS', 'FG3_MADE', 'FG3_MISS', 'FT_MADE', 'FT_MISS', 'OREB', 'DREB', 'STL', 'BLK', 'TO', 'FOUL', 'FOUL_T', 'FOUL_U', 'FOUL_D']);
 
 const empty = (playerId: number): PlayerBox => ({
   playerId, min: 0, pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0,
@@ -88,7 +89,7 @@ function addStat(p: PlayerBox, type: string, points: number) {
   if (type === 'STL') p.stl += 1;
   if (type === 'BLK') p.blk += 1;
   if (type === 'TO') p.tov += 1;
-  if (type === 'FOUL') p.pf += 1;
+  if (isFoul(type)) p.pf += 1;
 }
 
 export function teamTotals(players: PlayerBox[]): TeamBox {

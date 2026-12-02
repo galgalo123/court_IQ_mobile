@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, SlideOutDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Ionicons, PressableScale, PulseDot, type IconName } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
+import { FOUL_NAME, foulRecord, foulWarning, inPenalty, isFoul, teamFoulCount, type FoulRecord } from '@/features/game/fouls';
 import { playerLine, teamPoints } from '@/features/game/stats';
 import type { SyncStatus } from '@/features/game/sync';
 import { OPP_UNKNOWN, oppId, teamOf, type GameState, type Player, type StatKind, type Team } from '@/features/game/types';
@@ -30,6 +31,14 @@ const OTHER: Action[] = [
   { kind: 'FOUL', label: 'FOUL', icon: 'flag' },
 ];
 
+// Rarer fouls, one tap each like a personal foul. FIBA counts them all towards a player's 5 fouls, and two
+// technical/unsportsmanlike fouls, or one disqualifying foul, get the player ejected.
+const SPECIAL_FOULS: Action[] = [
+  { kind: 'FOUL_T', label: 'TECH' },
+  { kind: 'FOUL_U', label: 'UNSPORT.' },
+  { kind: 'FOUL_D', label: 'DISQ.' },
+];
+
 const EVENT_TEXT: Record<StatKind, string> = {
   FG2_MADE: '2PT made',
   FG2_MISS: '2PT missed',
@@ -42,7 +51,10 @@ const EVENT_TEXT: Record<StatKind, string> = {
   STL: 'Steal',
   BLK: 'Block',
   TO: 'Turnover',
-  FOUL: 'Foul',
+  FOUL: FOUL_NAME.FOUL,
+  FOUL_T: FOUL_NAME.FOUL_T,
+  FOUL_U: FOUL_NAME.FOUL_U,
+  FOUL_D: FOUL_NAME.FOUL_D,
 };
 
 const MADE: StatKind[] = ['FG2_MADE', 'FG3_MADE', 'FT_MADE'];
@@ -132,6 +144,13 @@ export function LiveGame({
   const { state, actions, sync } = useGame({ fixtureId, roster, starters, oppRoster, oppStarters, saved, userId });
   const opponentName = opponent;
   const [adding, setAdding] = useState(false);
+  // A foul warning ("4 fouls", "fouled out", "ejected") shown for a few seconds after the foul.
+  const [warning, setWarning] = useState<{ text: string; severe: boolean; at: number } | null>(null);
+  useEffect(() => {
+    if (!warning) return;
+    const t = setTimeout(() => setWarning(null), warning.severe ? 7000 : 4500);
+    return () => clearTimeout(t);
+  }, [warning]);
 
   function endGame() {
     confirm(
@@ -170,8 +189,24 @@ export function LiveGame({
   const theirPoints = teamPoints(state.events, 'opp');
   const recent = [...state.events].reverse().slice(0, 8);
 
+  const foulsOf = (playerId: string): FoulRecord =>
+    foulRecord(state.events.filter((e) => e.playerId === playerId).map((e) => e.kind));
+  const ourTeamFouls = teamFoulCount(state.events.filter((e) => e.team === 'us'), state.period);
+  const theirTeamFouls = teamFoulCount(state.events.filter((e) => e.team === 'opp'), state.period);
+
   function record(kind: StatKind, team: Team) {
-    if (MADE.includes(kind)) haptics.success();
+    let foulAlert: { text: string; severe: boolean } | null = null;
+    if (isFoul(kind) && selected && selected.id !== OPP_UNKNOWN) {
+      const before = foulsOf(selected.id);
+      const after = foulRecord([...state.events.filter((e) => e.playerId === selected.id).map((e) => e.kind), kind]);
+      const who = team === 'opp' ? `${abbreviation(opponentName)} #${selected.jersey}` : `#${selected.jersey} ${shortName(selected.name)}`;
+      foulAlert = foulWarning(who, before, after);
+    }
+    if (foulAlert) {
+      if (foulAlert.severe) haptics.error();
+      else haptics.warning();
+      setWarning({ ...foulAlert, at: state.nextEventId }); // a fresh key per warning, so it animates in again
+    } else if (MADE.includes(kind)) haptics.success();
     else haptics.press();
     actions.record(kind, team);
   }
@@ -238,6 +273,7 @@ export function LiveGame({
                   <Animated.Text key={`us-${ourPoints}`} entering={ZoomIn.springify().damping(10)} style={styles.score}>
                     {ourPoints}
                   </Animated.Text>
+                  <TeamFouls count={ourTeamFouls} />
                 </View>
 
                 <View style={styles.clockCol}>
@@ -250,6 +286,7 @@ export function LiveGame({
                   <Animated.Text key={`opp-${theirPoints}`} entering={ZoomIn.springify().damping(10)} style={[styles.score, styles.scoreOpp]}>
                     {theirPoints}
                   </Animated.Text>
+                  <TeamFouls count={theirTeamFouls} right />
                 </View>
               </View>
 
@@ -278,6 +315,16 @@ export function LiveGame({
               </View>
             </LinearGradient>
           </Animated.View>
+
+          {warning ? (
+            <Animated.View key={warning.at} entering={FadeInDown.springify().damping(15)} exiting={FadeOut} style={[styles.warn, warning.severe && styles.warnSevere]}>
+              <Ionicons name={warning.severe ? 'alert-circle' : 'warning'} size={20} color={warning.severe ? palette.error : palette.warning} />
+              <Text style={styles.warnText}>{warning.text}</Text>
+              <PressableScale haptic="tap" onPress={() => setWarning(null)} accessibilityLabel="Dismiss">
+                <Ionicons name="close" size={18} color={palette.muted} />
+              </PressableScale>
+            </Animated.View>
+          ) : null}
 
           {/* Opponent: quick score buttons until their players are being tracked */}
           {!tracksOpp ? (
@@ -314,15 +361,16 @@ export function LiveGame({
             {onCourt.map((p) => {
               const active = p.id === state.selectedPlayerId;
               const line = playerLine(state.events, p.id, state.minutesSeconds);
+              const out = foulsOf(p.id).out;
               return (
                 <PressableScale key={p.id} haptic="select" onPress={() => actions.selectPlayer(p.id)} style={styles.tileWrap}>
                   {active ? (
                     <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
-                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} active />
+                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} out={out} active />
                     </LinearGradient>
                   ) : (
-                    <View style={[styles.tile, styles.tileIdle, line.fouls >= 4 && styles.tileFoul]}>
-                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} />
+                    <View style={[styles.tile, styles.tileIdle, line.fouls >= 4 && styles.tileFoul, out && styles.tileOut]}>
+                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} out={out} />
                     </View>
                   )}
                 </PressableScale>
@@ -341,16 +389,19 @@ export function LiveGame({
                 {oppOnCourt.map((p) => {
                   const line = playerLine(state.events, p.id, state.minutesSeconds);
                   const active = p.id === state.selectedPlayerId;
+                  const out = foulsOf(p.id).out;
                   return (
                     <PressableScale
                       key={p.id}
                       haptic="select"
                       onPress={() => actions.selectPlayer(p.id)}
-                      style={[styles.oppChip, active && styles.oppChipOn, line.fouls >= 4 && !active && styles.tileFoul]}
+                      style={[styles.oppChip, active && styles.oppChipOn, line.fouls >= 4 && !active && styles.tileFoul, out && !active && styles.tileOut]}
                       accessibilityLabel={`Opponent number ${p.jersey}`}
                     >
                       <Text style={[styles.oppChipJersey, active && styles.onText]}>{p.jersey}</Text>
-                      <Text style={[styles.oppChipPts, active && styles.onText]}>{line.points} pts</Text>
+                      <Text style={[styles.oppChipPts, active && styles.onText, out && !active && styles.outText]}>
+                        {out ? (out === 'EJECTED' ? 'EJECTED' : 'OUT') : `${line.points} pts`}
+                      </Text>
                       <FoulDots fouls={line.fouls} active={active} />
                     </PressableScale>
                   );
@@ -405,6 +456,14 @@ export function LiveGame({
                   <PressableScale key={a.kind} haptic="none" onPress={() => record(a.kind, selectedTeam)} style={styles.other} scaleTo={0.94}>
                     {a.icon ? <Ionicons name={a.icon} size={18} color={palette.text} /> : null}
                     <Text style={styles.otherText}>{a.label}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+              <View style={styles.specialRow}>
+                <Text style={styles.specialLabel}>OTHER FOULS</Text>
+                {SPECIAL_FOULS.map((a) => (
+                  <PressableScale key={a.kind} haptic="none" onPress={() => record(a.kind, selectedTeam)} style={styles.special} scaleTo={0.94}>
+                    <Text style={[styles.specialText, a.kind === 'FOUL_D' && { color: palette.error }]}>{a.label}</Text>
                   </PressableScale>
                 ))}
               </View>
@@ -687,7 +746,38 @@ function FoulDots({ fouls, active }: { fouls: number; active?: boolean }) {
   );
 }
 
-function PlayerTileBody({ player, points, fouls, minutes, active }: { player: Player; points: number; fouls: number; minutes: number; active?: boolean }) {
+// Team fouls this quarter; from the 5th, the other team shoots free throws (FIBA penalty).
+function TeamFouls({ count, right }: { count: number; right?: boolean }) {
+  const penalty = inPenalty(count);
+  return (
+    <View style={[styles.teamFouls, right && styles.teamFoulsRight]}>
+      <Text style={[styles.teamFoulsText, penalty && { color: palette.error }]} numberOfLines={1}>
+        FOULS {count}
+      </Text>
+      {penalty ? (
+        <Text style={styles.penalty} numberOfLines={1}>
+          PENALTY
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function PlayerTileBody({
+  player,
+  points,
+  fouls,
+  minutes,
+  active,
+  out,
+}: {
+  player: Player;
+  points: number;
+  fouls: number;
+  minutes: number;
+  active?: boolean;
+  out?: FoulRecord['out'];
+}) {
   const fg = active ? '#fff' : palette.text;
   const sub = active ? 'rgba(255,255,255,0.8)' : palette.muted;
   return (
@@ -696,8 +786,8 @@ function PlayerTileBody({ player, points, fouls, minutes, active }: { player: Pl
         <Text style={[styles.tileJersey, { color: fg }]}>{player.jersey}</Text>
         <Text style={[styles.tilePts, { color: fg }]}>{points}</Text>
       </View>
-      <Text style={[styles.tileName, { color: fg }]} numberOfLines={1}>
-        {shortName(player.name)}
+      <Text style={[styles.tileName, { color: fg }, out && !active && styles.outText]} numberOfLines={1}>
+        {out ? (out === 'EJECTED' ? 'EJECTED' : 'FOULED OUT') : shortName(player.name)}
       </Text>
       <View style={styles.tileBottom}>
         <Text style={[styles.tileMeta, { color: sub }]}>{formatClock(minutes)}</Text>
@@ -818,6 +908,19 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 18, padding: 12, gap: 4, minHeight: 96 },
   tileIdle: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
   tileFoul: { borderColor: palette.error },
+  tileOut: { opacity: 0.6, borderStyle: 'dashed', borderColor: palette.error },
+  outText: { color: palette.error, fontWeight: '900' },
+  teamFouls: { alignItems: 'flex-start', gap: 4, marginTop: 2 },
+  teamFoulsRight: { alignItems: 'flex-end' },
+  teamFoulsText: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  penalty: { color: '#fff', backgroundColor: palette.error, fontSize: 9, fontWeight: '900', letterSpacing: 1, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, overflow: 'hidden' },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: palette.warningSoft, borderWidth: 1, borderColor: palette.warning },
+  warnSevere: { backgroundColor: palette.errorSoft, borderColor: palette.error },
+  warnText: { flex: 1, color: palette.text, fontSize: 14, fontWeight: '700' },
+  specialRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  specialLabel: { color: palette.faint, fontSize: 10, fontWeight: '900', letterSpacing: 1, marginRight: 2 },
+  special: { flex: 1, height: 36, borderRadius: 12, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center' },
+  specialText: { color: palette.muted, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   tileJersey: { fontSize: 28, fontWeight: '900', lineHeight: 30 },
   tilePts: { fontSize: 16, fontWeight: '900' },
