@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CourtLines } from '@/components/court-art';
 import { avatarGradient, gradients, palette } from '@/constants/palette';
 import { haptics } from '@/lib/haptics';
 
@@ -262,6 +263,8 @@ export function Screen({
   return (
     <View style={styles.screen}>
       <LinearGradient colors={glow} style={styles.glow} pointerEvents="none" />
+      {/* Faint court lines behind every header: the app's signature, kept quiet so content stays readable. */}
+      <CourtLines opacity={0.07} style={styles.screenCourt} />
       <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
         {scroll ? (
           <ScrollView contentContainerStyle={[styles.content, WEB_TABS_GAP]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -456,6 +459,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   screen: { flex: 1, backgroundColor: palette.background },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
+  screenCourt: { top: -40, height: 380, transform: [{ scale: 1.25 }] },
   content: { padding: 20, paddingBottom: 40, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 6, marginTop: 4 },
   headerText: { flex: 1, gap: 4 },

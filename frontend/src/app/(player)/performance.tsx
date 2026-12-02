@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { GrowingBars, Meter } from '@/components/bars';
+import { GrowingBars } from '@/components/bars';
+import { Ring, Sparkline } from '@/components/charts';
 import { GameLogRow } from '@/components/game-log-row';
 import { Card, EmptyState, ErrorText, HeroCard, Reveal, Screen, SectionTitle, Segmented, StatTile } from '@/components/kit';
 import { palette } from '@/constants/palette';
@@ -9,7 +10,6 @@ import { trueShooting } from '@/features/game/boxscore';
 import {
   avg,
   avgMinutes,
-  pctValue,
   rebounds,
   seasonHigh,
   shortName,
@@ -80,14 +80,17 @@ function MySeason({ me, teamGames, error }: { me: PlayerSeason; teamGames: numbe
         <HeroCard>
           <Text style={styles.heroLabel}>POINTS PER GAME</Text>
           <View style={styles.heroRow}>
-            <Text style={styles.heroValue}>{avg(t.pts, gp)}</Text>
-            {trend !== null ? (
-              <View style={[styles.trendPill, trend < 0 && styles.trendDown]}>
-                <Text style={[styles.trendText, trend < 0 && styles.trendTextDown]}>
-                  {trend >= 0 ? '▲' : '▼'} {Math.abs(trend).toFixed(1)} last 3
-                </Text>
-              </View>
-            ) : null}
+            <View style={styles.heroLeft}>
+              <Text style={styles.heroValue}>{avg(t.pts, gp)}</Text>
+              {trend !== null ? (
+                <View style={[styles.trendPill, trend < 0 && styles.trendDown]}>
+                  <Text style={[styles.trendText, trend < 0 && styles.trendTextDown]}>
+                    {trend >= 0 ? '▲' : '▼'} {Math.abs(trend).toFixed(1)} last 3
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Sparkline values={me.games.slice(-CHART_GAMES).map((g) => g.pts)} width={120} height={56} />
           </View>
           <View style={styles.row}>
             <Mini label="REB" value={avg(rebounds(t), gp)} />
@@ -119,10 +122,10 @@ function MySeason({ me, teamGames, error }: { me: PlayerSeason; teamGames: numbe
         <SectionTitle title="Shooting" />
       </Reveal>
       <Reveal index={4}>
-        <Card style={styles.meters}>
-          <Meter label="Field goals" value={pctValue(t.fgm, t.fga)} sub={`${t.fgm}/${t.fga}`} />
-          <Meter label="Three-pointers" value={pctValue(t.tpm, t.tpa)} sub={`${t.tpm}/${t.tpa}`} />
-          <Meter label="Free throws" value={pctValue(t.ftm, t.fta)} sub={`${t.ftm}/${t.fta}`} />
+        <Card style={styles.rings}>
+          <Ring label="Field goals" made={t.fgm} attempts={t.fga} />
+          <Ring label="3-pointers" made={t.tpm} attempts={t.tpa} delay={120} color={palette.violet} />
+          <Ring label="Free throws" made={t.ftm} attempts={t.fta} delay={240} color={palette.success} />
         </Card>
       </Reveal>
 
@@ -179,9 +182,11 @@ function Mini({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   heroLabel: { color: palette.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.4 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  heroLeft: { gap: 6 },
+  rings: { flexDirection: 'row', gap: 6, paddingVertical: 18 },
   heroValue: { color: palette.text, fontSize: 64, fontWeight: '900', letterSpacing: -2, fontVariant: ['tabular-nums'] },
-  trendPill: { backgroundColor: palette.successSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  trendPill: { alignSelf: 'flex-start', backgroundColor: palette.successSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   trendDown: { backgroundColor: palette.errorSoft },
   trendText: { color: palette.success, fontSize: 13, fontWeight: '800' },
   trendTextDown: { color: palette.error },
@@ -189,5 +194,4 @@ const styles = StyleSheet.create({
   miniValue: { color: palette.text, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   miniLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   chartCard: { gap: 16 },
-  meters: { gap: 18 },
 });

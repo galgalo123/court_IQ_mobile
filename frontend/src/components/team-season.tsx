@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { MarginBars, Meter } from '@/components/bars';
+import { MarginBars } from '@/components/bars';
+import { Ring } from '@/components/charts';
 import { GameLogRow } from '@/components/game-log-row';
 import {
   Avatar,
@@ -141,18 +142,26 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
         <SectionTitle title="Team shooting" />
       </Reveal>
       <Reveal index={4}>
-        <Card style={styles.meters}>
-          <Meter label="Field goals" value={pctValue(t.fgm, t.fga)} sub={`${avg(t.fgm, n)}/${avg(t.fga, n)} a game`} />
-          <Meter label="Three-pointers" value={pctValue(t.tpm, t.tpa)} sub={`${avg(t.tpm, n)}/${avg(t.tpa, n)} a game`} />
-          <Meter label="Free throws" value={pctValue(t.ftm, t.fta)} sub={`${avg(t.ftm, n)}/${avg(t.fta, n)} a game`} />
+        <Card style={styles.ringsCard}>
+          <View style={styles.rings}>
+            <Ring label="Field goals" made={t.fgm} attempts={t.fga} size={84} />
+            <Ring label="3-pointers" made={t.tpm} attempts={t.tpa} size={84} delay={120} color={palette.violet} />
+            <Ring label="Free throws" made={t.ftm} attempts={t.fta} size={84} delay={240} color={palette.success} />
+          </View>
+          <Text style={styles.ringsNote}>
+            A game: {avg(t.fgm, n)}/{avg(t.fga, n)} FG · {avg(t.tpm, n)}/{avg(t.tpa, n)} 3PT · {avg(t.ftm, n)}/{avg(t.fta, n)} FT
+          </Text>
         </Card>
       </Reveal>
       {summary.oppTrackedGames > 0 ? (
         <Reveal index={5}>
           <Card style={styles.meters}>
             <Text style={styles.oppHead}>OPPONENTS AGAINST US · {summary.oppTrackedGames} GAME{summary.oppTrackedGames === 1 ? '' : 'S'}</Text>
-            <Meter label="Their field goals" value={pctValue(summary.oppTotals.fgm, summary.oppTotals.fga)} sub={`${summary.oppTotals.fgm}/${summary.oppTotals.fga}`} />
-            <Meter label="Their three-pointers" value={pctValue(summary.oppTotals.tpm, summary.oppTotals.tpa)} sub={`${summary.oppTotals.tpm}/${summary.oppTotals.tpa}`} />
+            <View style={styles.rings}>
+              <Ring label="Their FG" made={summary.oppTotals.fgm} attempts={summary.oppTotals.fga} size={76} color={palette.info} />
+              <Ring label="Their 3PT" made={summary.oppTotals.tpm} attempts={summary.oppTotals.tpa} size={76} delay={120} color={palette.info} />
+              <Ring label="Their FT" made={summary.oppTotals.ftm} attempts={summary.oppTotals.fta} size={76} delay={240} color={palette.info} />
+            </View>
             <Text style={styles.oppNote}>
               They averaged {avg(rebounds(summary.oppTotals), summary.oppTrackedGames)} rebounds and {avg(summary.oppTotals.tov, summary.oppTrackedGames)} turnovers.
             </Text>
@@ -308,7 +317,10 @@ const styles = StyleSheet.create({
   mini: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 16, padding: 12, alignItems: 'center' },
   miniValue: { color: palette.text, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   miniLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  meters: { gap: 18 },
+  meters: { gap: 14 },
+  ringsCard: { gap: 12, paddingVertical: 18 },
+  rings: { flexDirection: 'row', gap: 4 },
+  ringsNote: { color: palette.muted, fontSize: 12, textAlign: 'center', fontVariant: ['tabular-nums'] },
   oppHead: { color: palette.info, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
   oppNote: { color: palette.muted, fontSize: 13 },
   hint: { color: palette.faint, fontSize: 12, marginTop: -4 },

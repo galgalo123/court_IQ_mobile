@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FixtureCard } from '@/components/fixture-list';
 import {
   Avatar,
-  EmptyState,
   GradientButton,
   IconBubble,
   PressableScale,
@@ -15,12 +14,14 @@ import {
   type IconName,
   type Tone,
 } from '@/components/kit';
+import { LastGameSpotlight, NoGamesCard } from '@/components/last-game';
 import { NextGameHero } from '@/components/next-game-hero';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
+import { useSeason } from '@/lib/use-season';
 
 const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/live' | '/players' | '/season' }[] = [
   { icon: 'add-circle', label: 'Add game', tone: 'accent', href: '/games' },
@@ -32,6 +33,7 @@ const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/l
 export default function ManagerHome() {
   const { user } = useAuth();
   const { fixtures } = useFixtures();
+  const { summary } = useSeason();
   if (!user) return null;
 
   const team = user.team;
@@ -55,17 +57,12 @@ export default function ManagerHome() {
             action={<GradientButton label="Start live stats" icon="radio-button-on" onPress={() => router.push('/live')} />}
           />
         ) : (
-          <EmptyState
-            icon="calendar"
-            title="No games scheduled"
-            body="Add your next fixture and it shows up here with a countdown to tip-off."
-            action={<GradientButton label="Add a game" icon="add" size="md" onPress={() => router.push('/games')} />}
-          />
+          <NoGamesCard body="Add your next fixture for a countdown to tip-off." canAdd />
         )}
       </Reveal>
 
       <Reveal index={1} style={styles.row}>
-        <StatTile label="RECORD" value={`${record.wins}-${record.losses}`} tone="accent" />
+        <StatTile label="RECORD" value={record.text} tone="accent" />
         <StatTile label="PLAYED" value={String(record.played)} />
         <StatTile label="AVG PTS" value={record.avgFor === null ? '—' : record.avgFor.toFixed(0)} />
       </Reveal>
@@ -82,7 +79,11 @@ export default function ManagerHome() {
         ))}
       </Reveal>
 
-      {results[0] ? (
+      {summary && summary.games.length > 0 ? (
+        <Reveal index={4}>
+          <LastGameSpotlight summary={summary} />
+        </Reveal>
+      ) : results[0] ? (
         <>
           <Reveal index={4}>
             <SectionTitle title="Last result" action="All games" onAction={() => router.push('/games')} />

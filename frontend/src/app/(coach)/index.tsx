@@ -2,16 +2,19 @@ import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { FixtureCard } from '@/components/fixture-list';
-import { Avatar, EmptyState, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit';
+import { Avatar, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit';
+import { LastGameSpotlight, NoGamesCard } from '@/components/last-game';
 import { NextGameHero } from '@/components/next-game-hero';
 import { useAuth } from '@/contexts/auth-context';
 import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
+import { useSeason } from '@/lib/use-season';
 
 export default function CoachHome() {
   const { user } = useAuth();
   const { fixtures } = useFixtures();
+  const { summary } = useSeason();
   if (!user) return null;
 
   const { upcoming, results } = splitFixtures(fixtures ?? []);
@@ -28,12 +31,16 @@ export default function CoachHome() {
         {upcoming[0] ? (
           <NextGameHero fixture={upcoming[0]} teamName={user.team.name} />
         ) : (
-          <EmptyState icon="calendar" title="No games scheduled" body="Fixtures appear here once the team manager adds them." />
+          <NoGamesCard body="Fixtures appear here once the team manager adds them." />
         )}
       </Reveal>
 
+      <Reveal index={1}>
+        <LastGameSpotlight summary={summary} />
+      </Reveal>
+
       <Reveal index={1} style={styles.row}>
-        <StatTile label="RECORD" value={`${record.wins}-${record.losses}`} tone="accent" />
+        <StatTile label="RECORD" value={record.text} tone="accent" />
         <StatTile label="PLAYED" value={String(record.played)} />
         <StatTile label="AVG PTS" value={record.avgFor === null ? '—' : record.avgFor.toFixed(0)} />
       </Reveal>

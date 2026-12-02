@@ -13,6 +13,7 @@ import { buildBoxScore, minutes, pct, tracksOpponent, trueShooting, UNKNOWN, typ
 import { leagueName } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useGameLog } from '@/lib/use-game-log';
+import { Ring } from '@/components/charts';
 
 type Tab = 'box' | 'team' | 'leaders' | 'plays';
 type Side = 'us' | 'opp';
@@ -239,11 +240,11 @@ export default function GameScreen() {
                 />
               ) : null}
               {tab === 'box' && shown ? (
-                <View style={styles.teamShooting}>
-                  <ShootTile label="FG" made={shown.fgm} att={shown.fga} />
-                  <ShootTile label="3PT" made={shown.tpm} att={shown.tpa} />
-                  <ShootTile label="FT" made={shown.ftm} att={shown.fta} />
-                </View>
+                <Card key={showOpp ? 'opp-rings' : 'us-rings'} style={styles.rings}>
+                  <Ring label="Field goals" made={shown.fgm} attempts={shown.fga} size={84} color={showOpp ? palette.info : palette.accent} />
+                  <Ring label="3-pointers" made={shown.tpm} attempts={shown.tpa} size={84} delay={120} color={palette.violet} />
+                  <Ring label="Free throws" made={shown.ftm} attempts={shown.fta} size={84} delay={240} color={palette.success} />
+                </Card>
               ) : null}
               {tab === 'box' && !tracksOpp ? (
                 <Text style={styles.muted}>Only {opponentName}’s score was recorded in this game.</Text>
@@ -354,17 +355,6 @@ function BoxTable({
         </ScrollView>
       </View>
     </Card>
-  );
-}
-
-function ShootTile({ label, made, att }: { label: string; made: number; att: number }) {
-  return (
-    <View style={styles.shoot}>
-      <Text style={styles.shootPct}>{pct(made, att)}</Text>
-      <Text style={styles.shootLabel}>
-        {label} · {made}/{att}
-      </Text>
-    </View>
   );
 }
 
@@ -570,10 +560,7 @@ const styles = StyleSheet.create({
   totalLabel: { color: palette.muted, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   totalTd: { fontWeight: '900' },
 
-  teamShooting: { flexDirection: 'row', gap: 10 },
-  shoot: { flex: 1, backgroundColor: palette.surface, borderRadius: 16, borderWidth: 1, borderColor: palette.border, padding: 12, alignItems: 'center' },
-  shootPct: { color: palette.text, fontSize: 22, fontWeight: '900' },
-  shootLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+  rings: { flexDirection: 'row', gap: 4, paddingVertical: 16 },
 
   leaders: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   leadersHead: { color: palette.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4, marginTop: 4 },

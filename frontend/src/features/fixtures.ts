@@ -49,7 +49,10 @@ export function seasonRecord(fixtures: Fixture[]) {
   const wins = finals.filter((f) => f.teamScore! > f.opponentScore!).length;
   const losses = finals.filter((f) => f.teamScore! < f.opponentScore!).length;
   const avgFor = finals.length ? finals.reduce((sum, f) => sum + f.teamScore!, 0) / finals.length : null;
-  return { wins, losses, played: finals.length, avgFor };
+  const draws = finals.length - wins - losses;
+  // "5-2", or "5-2-1" once there's a draw, so every game played is counted.
+  const text = draws > 0 ? `${wins}-${losses}-${draws}` : `${wins}-${losses}`;
+  return { wins, losses, draws, played: finals.length, avgFor, text };
 }
 
 // Live games first, then upcoming by date. Finished and called-off games go to results, newest first.
