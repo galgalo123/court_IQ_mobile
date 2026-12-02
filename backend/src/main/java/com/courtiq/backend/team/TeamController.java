@@ -31,7 +31,8 @@ public class TeamController {
                                     String country, String city, String homeVenue) {}
 
     @GetMapping("/{id}")
-    public ResponseEntity<TeamView> get(@PathVariable Long id) {
+    public ResponseEntity<?> get(@PathVariable Long id) {
+        if (!access.callerIsMember(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).body("you are not on this team");
         return teams.findById(id)
                 .map(team -> ResponseEntity.ok(TeamView.of(team)))
                 .orElse(ResponseEntity.notFound().build());

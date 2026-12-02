@@ -1,11 +1,15 @@
 package com.courtiq.backend.team;
 
+import com.courtiq.backend.auth.CurrentUser;
 import com.courtiq.backend.user.Role;
+import com.courtiq.backend.user.User;
 import com.courtiq.backend.user.UserRepository;
 import org.springframework.stereotype.Component;
 
-// Answers "who may do what" on a team. The caller's user id stands in for a login token until
-// authentication is added, so these checks keep honest clients honest but are not yet secure.
+// Answers "who may do what" on a team. Every check is for the signed-in user only: the app still sends
+// its user id with each request, and a request whose user id isn't the one behind its login token is
+// refused, so nobody can act as someone else. Coaches and doctors count as members only once the
+// manager has approved them.
 @Component
 public class TeamAccess {
 
@@ -18,11 +22,17 @@ public class TeamAccess {
     }
 
     public boolean isManager(Long userId, Long teamId) {
-        return userId != null && teamId != null && memberships.existsByUserIdAndTeamIdAndManagerTrue(userId, teamId);
+        return CurrentUser.is(userId) && teamId != null && memberships.existsByUserIdAndTeamIdAndManagerTrue(userId, teamId);
     }
 
     public boolean isMember(Long userId, Long teamId) {
-        return userId != null && teamId != null && memberships.existsByUserIdAndTeamId(userId, teamId);
+        return CurrentUser.is(userId) && teamId != null && memberships.existsByUserIdAndTeamId(userId, teamId)
+                && users.findById(userId).map(User::isApproved).orElse(false);
+    }
+
+    // isMember for the signed-in user, for requests that don't send a user id.
+    public boolean callerIsMember(Long teamId) {
+        return isMember(CurrentUser.id(), teamId);
     }
 
     // The team doctor: the only person who sees and edits detailed medical records.

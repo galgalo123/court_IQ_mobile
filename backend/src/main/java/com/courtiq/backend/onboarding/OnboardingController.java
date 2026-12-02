@@ -1,5 +1,6 @@
 package com.courtiq.backend.onboarding;
 
+import com.courtiq.backend.auth.Sessions;
 import com.courtiq.backend.league.Leagues;
 import com.courtiq.backend.roster.RosterService;
 import com.courtiq.backend.team.Invitation;
@@ -46,27 +47,32 @@ public class OnboardingController {
     private final InvitationRepository invitations;
     private final PasswordEncoder passwordEncoder;
     private final RosterService roster;
+    private final Sessions sessions;
 
     public OnboardingController(UserRepository users, TeamRepository teams, TeamMemberRepository memberships,
-                                InvitationRepository invitations, PasswordEncoder passwordEncoder, RosterService roster) {
+                                InvitationRepository invitations, PasswordEncoder passwordEncoder, RosterService roster,
+                                Sessions sessions) {
         this.users = users;
         this.teams = teams;
         this.memberships = memberships;
         this.invitations = invitations;
         this.passwordEncoder = passwordEncoder;
         this.roster = roster;
+        this.sessions = sessions;
     }
 
     public record ManagerRequest(String name, String email, String phone, String password,
                                  String teamName, String gender, List<String> leagueIds,
                                  String country, String city, String homeVenue) {}
 
-    public record ManagerResponse(Long userId, String name, String email, String role, TeamView team, String code) {}
+    public record ManagerResponse(Long userId, String name, String email, String role, TeamView team, String code,
+                                  String token) {}
 
     public record JoinRequest(String code, String name, String email, String phone, String password, String role,
                               String gender, String position, Integer heightInches, LocalDate dateOfBirth) {}
 
-    public record JoinResponse(Long userId, String name, String email, String role, boolean approved, TeamView team) {}
+    public record JoinResponse(Long userId, String name, String email, String role, boolean approved, TeamView team,
+                               String token) {}
 
     public record CodePreview(boolean valid, String reason, String teamName, String gender, List<String> leagueIds) {}
 
@@ -99,7 +105,7 @@ public class OnboardingController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new ManagerResponse(
                 user.getId(), user.getName(), user.getEmail(), Role.MANAGER.name(), TeamView.of(team),
-                invitation.getCode()));
+                invitation.getCode(), sessions.issue(user.getId())));
     }
 
     // Shows the team a code belongs to, so the person can confirm it before joining.
@@ -166,7 +172,8 @@ public class OnboardingController {
         if (role == Role.PLAYER) roster.linkOrCreate(user, team.getId());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new JoinResponse(
-                user.getId(), user.getName(), user.getEmail(), role.name(), user.isApproved(), TeamView.of(team)));
+                user.getId(), user.getName(), user.getEmail(), role.name(), user.isApproved(), TeamView.of(team),
+                sessions.issue(user.getId())));
     }
 
     private String accountProblem(String name, String email, String phone, String password) {

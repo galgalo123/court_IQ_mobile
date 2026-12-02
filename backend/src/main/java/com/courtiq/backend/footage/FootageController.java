@@ -105,6 +105,8 @@ public class FootageController {
     public ResponseEntity<Resource> stream(@PathVariable Long id) {
         Footage f = footage.findById(id).orElse(null);
         if (f == null || f.getKind() != Footage.Kind.VIDEO) return ResponseEntity.notFound().build();
+        Long teamId = fixtures.findById(f.getFixtureId()).map(Fixture::getTeamId).orElse(null);
+        if (!access.callerIsMember(teamId)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         Path path = store.path(f.getStoredName());
         if (!Files.exists(path)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType())).body(new FileSystemResource(path));

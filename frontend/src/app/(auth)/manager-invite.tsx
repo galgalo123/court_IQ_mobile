@@ -22,9 +22,9 @@ export default function ManagerInvite() {
   }
 
   function openTeam() {
-    const user = pending!.user;
+    const { user, token } = pending!;
     onboarding.pending = null;
-    signIn(user); // switches the app to the manager's dashboard
+    signIn(user, token); // switches the app to the manager's dashboard
   }
 
   return (

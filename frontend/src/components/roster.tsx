@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Badge, Card, EmptyState, ErrorText, GradientButton, Ionicons, Reveal, SectionTitle, type Tone } from '@/components/kit';
+import { Avatar, Badge, Card, EmptyState, ErrorText, GhostButton, GradientButton, Ionicons, Reveal, SectionTitle, type Tone } from '@/components/kit';
 import { RosterEditor } from '@/components/roster-editor';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
@@ -10,7 +10,8 @@ import { usePhotos } from '@/contexts/photos-context';
 import { STATUS_INFO } from '@/features/medical';
 import { positionLabel, positionShort } from '@/features/profile';
 import { APP_ROLE, ROLE_LABEL } from '@/features/roles';
-import { getTeamMembersOnServer, type MemberResult, type RosterPlayer } from '@/lib/api';
+import { approveMemberOnServer, getTeamMembersOnServer, removeMemberOnServer, type MemberResult, type RosterPlayer } from '@/lib/api';
+import { haptics } from '@/lib/haptics';
 import { useAvailability } from '@/lib/use-medical';
 import { useRoster } from '@/lib/use-roster';
 
@@ -33,20 +34,20 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
   const [editing, setEditing] = useState<RosterPlayer | null>(null);
   const [open, setOpen] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!teamId) return;
-      getTeamMembersOnServer(Number(teamId))
-        .then((list) => {
-          setMembers(list);
-          setMemberError('');
-        })
-        .catch((e) => setMemberError(e instanceof Error ? e.message : 'Could not load the staff.'));
-    }, [teamId]),
-  );
+  const loadMembers = useCallback(() => {
+    if (!teamId) return;
+    getTeamMembersOnServer(teamId)
+      .then((list) => {
+        setMembers(list);
+        setMemberError('');
+      })
+      .catch((e) => setMemberError(e instanceof Error ? e.message : 'Could not load the staff.'));
+  }, [teamId]);
+  useFocusEffect(loadMembers);
 
   if (!teamId || !user) return null;
-  const staff = (members ?? []).filter((m) => m.role !== 'PLAYER');
+  const staff = (members ?? []).filter((m) => m.role !== 'PLAYER' && m.approved);
+  const waiting = editable ? (members ?? []).filter((m) => !m.approved) : [];
 
   function openEditor(player: RosterPlayer | null) {
     setEditing(player);
@@ -56,6 +57,15 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
   return (
     <View style={styles.list}>
       <ErrorText>{memberError || rosterError}</ErrorText>
+
+      {waiting.length > 0 ? (
+        <>
+          <SectionTitle title={`Waiting for approval · ${waiting.length}`} />
+          {waiting.map((m) => (
+            <WaitingRow key={m.userId} teamId={teamId} member={m} photo={photos.user(m.userId)} onDone={loadMembers} />
+          ))}
+        </>
+      ) : null}
 
       <SectionTitle title={`Staff · ${staff.length}`} />
       {members === null && !memberError ? <ActivityIndicator color={palette.accent} /> : null}
@@ -148,7 +158,66 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
   );
 }
 
+// A coach or doctor who joined with the team code. Nothing private is shown to them until approved.
+function WaitingRow({ teamId, member, photo, onDone }: { teamId: string; member: MemberResult; photo: string | null; onDone: () => void }) {
+  const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState('');
+
+  async function act(kind: 'approve' | 'decline') {
+    if (kind === 'decline' && !confirming) {
+      haptics.warning();
+      return setConfirming(true);
+    }
+    setBusy(kind);
+    setError('');
+    try {
+      if (kind === 'approve') await approveMemberOnServer(teamId, member.userId);
+      else await removeMemberOnServer(teamId, member.userId);
+      haptics.success();
+      onDone();
+    } catch (e) {
+      haptics.error();
+      setError(e instanceof Error ? e.message : 'Something went wrong.');
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card style={styles.waiting}>
+      <View style={styles.row}>
+        <Avatar name={member.name} size={46} uri={photo} />
+        <View style={styles.text}>
+          <Text style={styles.name} numberOfLines={1}>
+            {member.name}
+          </Text>
+          <Text style={styles.meta}>Joined as {roleLabel(member.role).toLowerCase()} · not approved</Text>
+        </View>
+        <Badge label="NEW" tone="warning" dot />
+      </View>
+      <View style={styles.actions}>
+        <View style={styles.flex}>
+          <GhostButton
+            label={confirming ? 'Tap again to decline' : 'Decline'}
+            icon="close"
+            tone="error"
+            onPress={() => act('decline')}
+            disabled={busy !== null}
+          />
+        </View>
+        <View style={styles.flex}>
+          <GradientButton label="Approve" icon="checkmark" size="md" onPress={() => act('approve')} loading={busy === 'approve'} disabled={busy !== null} />
+        </View>
+      </View>
+      <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  waiting: { gap: 10, padding: 12, borderColor: palette.warning, borderWidth: 1 },
+  actions: { flexDirection: 'row', gap: 10 },
   list: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
   text: { flex: 1, gap: 2 },

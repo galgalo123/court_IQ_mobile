@@ -46,7 +46,15 @@ export default function ManagerTeam() {
       // The session starts only after the manager has seen the code, so the invite screen stays visible.
       onboarding.pending = {
         code: result.code,
-        user: { name: result.name, email: result.email, role: 'Manager', serverId: result.userId, team: toAppTeam(result.team) },
+        token: result.token,
+        user: {
+          name: result.name,
+          email: result.email,
+          role: 'Manager',
+          serverId: result.userId,
+          approved: true,
+          team: toAppTeam(result.team),
+        },
       };
       onboarding.manager = {};
       haptics.success();

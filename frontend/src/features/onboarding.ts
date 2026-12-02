@@ -11,5 +11,5 @@ export const onboarding: {
     leagueIds?: string[];
   };
   join: { code?: string };
-  pending: { code: string; user: User } | null;
+  pending: { code: string; token: string; user: User } | null;
 } = { manager: {}, join: {}, pending: null };

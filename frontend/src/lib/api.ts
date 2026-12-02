@@ -17,6 +17,31 @@ const TIMEOUT_MS = 15000;
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+// The login token for the signed-in person, sent with every request. The auth context sets it.
+let authToken: string | null = null;
+let onExpired: (() => void) | null = null;
+
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
+// Called when the server says the saved login is no longer valid, so the app can return to sign-in.
+export function onSessionExpired(handler: (() => void) | null) {
+  onExpired = handler;
+}
+
+function authHeaders(json: boolean): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (json) headers['Content-Type'] = 'application/json';
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  return headers;
+}
+
+// Adds the login token to a photo or video address, for image and video players that can't send headers.
+function withToken(url: string): string {
+  return authToken ? `${url}${url.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(authToken)}` : url;
+}
+
 // Sends a request and returns the parsed response. Server errors arrive as plain text,
 // so they're thrown with the server's own message.
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
@@ -28,7 +53,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   try {
     response = await fetch(url, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: authHeaders(body !== undefined),
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -44,6 +69,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   }
 
   const text = await response.text();
+  if (response.status === 401 && authToken) onExpired?.();
   if (!response.ok) {
     throw new Error(text || `Request failed with status ${response.status}`);
   }
@@ -133,11 +159,22 @@ export type SignInResult = {
   position: string | null;
   heightInches: number | null;
   height: string | null;
+  team: ServerTeam;
+  token: string | null; // only on sign-in
 };
 
 // identifier is an email address or a phone number.
 export function signInOnServer(identifier: string, password: string) {
   return apiPost<SignInResult>('/api/auth/sign-in', { identifier, password });
+}
+
+// Who the saved login belongs to, with their latest role, team and approval.
+export function getMeOnServer() {
+  return apiGet<SignInResult>('/api/auth/me');
+}
+
+export function signOutOnServer() {
+  return apiPost<void>('/api/auth/sign-out');
 }
 
 export type ManagerInput = {
@@ -160,6 +197,7 @@ export type ManagerResult = {
   role: string;
   team: ServerTeam;
   code: string;
+  token: string;
 };
 
 export function registerManagerOnServer(input: ManagerInput) {
@@ -198,6 +236,7 @@ export type JoinResult = {
   role: string;
   approved: boolean;
   team: ServerTeam;
+  token: string;
 };
 
 export function joinWithCodeOnServer(input: JoinInput) {
@@ -223,14 +262,23 @@ export type MemberResult = {
   name: string;
   role: string;
   manager: boolean;
+  approved: boolean; // false for a coach or doctor still waiting for the manager
   gender: string | null;
   position: string | null;
   heightInches: number | null;
   height: string | null;
 };
 
-export function getTeamMembersOnServer(teamId: number) {
+export function getTeamMembersOnServer(teamId: number | string) {
   return apiGet<MemberResult[]>(`/api/teams/${teamId}/members`);
+}
+
+export function approveMemberOnServer(teamId: number | string, userId: number) {
+  return apiPost<MemberResult>(`/api/teams/${teamId}/members/${userId}/approve`);
+}
+
+export function removeMemberOnServer(teamId: number | string, userId: number) {
+  return apiDelete(`/api/teams/${teamId}/members/${userId}`);
 }
 
 // ---------- Fixtures ----------
@@ -534,7 +582,7 @@ export function deletePhotoOnServer(owner: PhotoOwner, id: number, userId: numbe
 
 // The image address for a photo; the version makes the phone fetch a fresh copy after a change.
 export function photoUrl(src: PhotoSource | null | undefined): string | null {
-  return src ? `${BASE_URL}/api/photos/${src.type.toLowerCase()}/${src.id}?v=${src.v}` : null;
+  return src ? withToken(`${BASE_URL}/api/photos/${src.type.toLowerCase()}/${src.id}?v=${src.v}`) : null;
 }
 
 // ---------- Game film ----------
@@ -565,7 +613,7 @@ export function deleteFootageOnServer(footageId: number, userId: number) {
 
 // Where an uploaded video streams from.
 export function footageVideoUrl(f: Footage): string | null {
-  return f.videoPath ? `${BASE_URL}${f.videoPath}` : null;
+  return f.videoPath ? withToken(`${BASE_URL}${f.videoPath}`) : null;
 }
 
 // Uploads a video file, reporting progress from 0 to 1. Uses XMLHttpRequest because fetch can't report
@@ -580,6 +628,7 @@ export function uploadFootageOnServer(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${BASE_URL}/api/fixtures/${fixtureId}/footage/video?userId=${userId}&title=${encodeURIComponent(title)}`);
+    if (authToken) xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };

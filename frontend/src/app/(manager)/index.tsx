@@ -1,9 +1,12 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { FixtureCard } from '@/components/fixture-list';
 import {
   Avatar,
+  Card,
+  Ionicons,
   GradientButton,
   IconBubble,
   PressableScale,
@@ -21,6 +24,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { usePhotos } from '@/contexts/photos-context';
 import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
+import { getTeamMembersOnServer } from '@/lib/api';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useSeason } from '@/lib/use-season';
 
@@ -36,6 +40,7 @@ export default function ManagerHome() {
   const photos = usePhotos();
   const { fixtures } = useFixtures();
   const { summary } = useSeason();
+  const waiting = useWaitingStaff(user?.team.id);
   if (!user) return null;
 
   const team = user.team;
@@ -51,6 +56,21 @@ export default function ManagerHome() {
       subtitle={leagueNames(team.leagueIds)}
       right={<Avatar name={user.name} size={48} ring uri={photos.user(user.serverId)} />}
     >
+      {waiting.length > 0 ? (
+        <Reveal index={0}>
+          <Card style={styles.waiting} onPress={() => router.push('/players')}>
+            <IconBubble icon="shield-checkmark" tone="warning" size={42} />
+            <View style={styles.waitingText}>
+              <Text style={styles.waitingTitle}>
+                {waiting.length === 1 ? `${waiting[0]} is waiting for approval` : `${waiting.length} staff are waiting for approval`}
+              </Text>
+              <Text style={styles.waitingBody}>They can’t see the team until you approve them.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={palette.muted} />
+          </Card>
+        </Reveal>
+      ) : null}
+
       <Reveal index={0}>
         {next ? (
           <NextGameHero
@@ -113,7 +133,25 @@ export default function ManagerHome() {
   );
 }
 
+// Names of coaches and doctors who joined with the team code and still need the manager's approval.
+function useWaitingStaff(teamId: string | undefined) {
+  const [names, setNames] = useState<string[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!teamId) return;
+      getTeamMembersOnServer(teamId)
+        .then((list) => setNames(list.filter((m) => !m.approved).map((m) => m.name.split(' ')[0])))
+        .catch(() => {});
+    }, [teamId]),
+  );
+  return names;
+}
+
 const styles = StyleSheet.create({
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderColor: palette.warning, borderWidth: 1 },
+  waitingText: { flex: 1, gap: 2 },
+  waitingTitle: { color: palette.text, fontSize: 15, fontWeight: '800' },
+  waitingBody: { color: palette.muted, fontSize: 13 },
   row: { flexDirection: 'row', gap: 10 },
   actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, alignItems: 'center', gap: 8, backgroundColor: palette.surface, borderRadius: 20, borderWidth: 1, borderColor: palette.border, paddingVertical: 14 },

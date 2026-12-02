@@ -88,13 +88,17 @@ export default function JoinAccount() {
 
       onboarding.join = {};
       haptics.success();
-      signIn({
-        name: result.name,
-        email: result.email,
-        role: APP_ROLE[result.role] ?? 'Player',
-        serverId: result.userId,
-        team: toAppTeam(result.team),
-      });
+      signIn(
+        {
+          name: result.name,
+          email: result.email,
+          role: APP_ROLE[result.role] ?? 'Player',
+          serverId: result.userId,
+          approved: result.approved,
+          team: toAppTeam(result.team),
+        },
+        result.token,
+      );
     } catch (e) {
       haptics.error();
       setError(e instanceof Error ? e.message : 'Could not join the team.');

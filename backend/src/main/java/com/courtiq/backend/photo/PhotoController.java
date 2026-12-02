@@ -82,9 +82,10 @@ public class PhotoController {
         Photo.Owner owner = owner(type);
         if (owner == null) return ResponseEntity.badRequest().build();
         return photos.findByOwnerTypeAndOwnerId(owner, id)
+                .filter(p -> access.callerIsMember(p.getTeamId()))
                 .map(p -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(p.getContentType()))
-                        .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
+                        .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
                         .body(p.getData()))
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -126,7 +127,7 @@ public class PhotoController {
     }
 
     private boolean mayChange(Photo.Owner owner, Long id, Long teamId, Long userId) {
-        if (userId == null) return false;
+        if (userId == null || !access.isMember(userId, teamId)) return false;
         return switch (owner) {
             case USER -> userId.equals(id);
             case TEAM -> access.isManager(userId, teamId);

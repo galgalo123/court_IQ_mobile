@@ -1,5 +1,8 @@
 package com.courtiq.backend.user;
 
+import com.courtiq.backend.auth.CurrentUser;
+import com.courtiq.backend.team.TeamAccess;
+import com.courtiq.backend.team.TeamMemberRepository;
 import java.time.LocalDate;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
@@ -20,9 +23,13 @@ public class ProfileController {
     private static final int MAX_HEIGHT_INCHES = 96; // 8 ft 0 in
 
     private final UserRepository users;
+    private final TeamMemberRepository memberships;
+    private final TeamAccess access;
 
-    public ProfileController(UserRepository users) {
+    public ProfileController(UserRepository users, TeamMemberRepository memberships, TeamAccess access) {
         this.users = users;
+        this.memberships = memberships;
+        this.access = access;
     }
 
     public record ProfileRequest(String gender, Position position, Integer heightInches, LocalDate dateOfBirth) {}
@@ -32,6 +39,7 @@ public class ProfileController {
 
     @PostMapping("/{id}/profile")
     public ResponseEntity<?> saveProfile(@PathVariable Long id, @RequestBody ProfileRequest request) {
+        if (!CurrentUser.is(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).body("you can only change your own profile");
         User user = users.findById(id).orElse(null);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("user not found");
@@ -57,11 +65,16 @@ public class ProfileController {
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getProfile(@PathVariable Long id) {
+        if (!CurrentUser.is(id) && !sharesTeam(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).body("you can only see teammates' profiles");
         User user = users.findById(id).orElse(null);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("user not found");
         }
         return ResponseEntity.ok(toResponse(user));
+    }
+
+    private boolean sharesTeam(Long otherUserId) {
+        return memberships.findByUserId(otherUserId).stream().anyMatch(m -> access.callerIsMember(m.getTeamId()));
     }
 
     // Converts 73 inches into "6'1" for display.

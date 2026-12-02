@@ -13,13 +13,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(Ionicons.font);
-  const ready = fontsLoaded || fontError !== null;
+  const fontsReady = fontsLoaded || fontError !== null;
 
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync().catch(() => {});
-  }, [ready]);
-
-  if (!ready) return null;
+  if (!fontsReady) return null;
 
   return (
     <AuthProvider>
@@ -30,15 +26,28 @@ export default function RootLayout() {
   );
 }
 
-// Signed-out people see the auth screens. Signed-in people see the tabs for their role.
+// Signed-out people see the auth screens. Signed-in people see the tabs for their role; a coach or
+// doctor the manager hasn't approved yet sees the waiting screen instead.
 function RootStack() {
-  const { user } = useAuth();
+  const { user: session, ready } = useAuth();
+
+  // The splash screen stays up until the saved session has been read, so nobody sees sign-in flash past.
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  if (!ready) return null;
+
+  const user = session?.approved ? session : null;
   const role = user?.role;
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background }, animation: 'fade_from_bottom' }}>
-      <Stack.Protected guard={!user}>
+      <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session && !session.approved}>
+        <Stack.Screen name="pending" />
       </Stack.Protected>
       <Stack.Protected guard={role === 'Manager'}>
         <Stack.Screen name="(manager)" />

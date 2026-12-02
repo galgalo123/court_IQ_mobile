@@ -11,7 +11,7 @@ import { Field, PrimaryButton } from '@/components/ui';
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { APP_ROLE } from '@/features/roles';
-import { getTeamOnServer, signInOnServer, toAppTeam } from '@/lib/api';
+import { signInOnServer, toAppTeam } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
 
 // Example plays for the live preview card, showing what recording a game looks like.
@@ -45,15 +45,18 @@ export default function SignInScreen() {
     setSubmitting(true);
     try {
       const account = await signInOnServer(identifier.trim(), password);
-      const team = toAppTeam(await getTeamOnServer(account.teamId ?? 0));
       haptics.success();
-      signIn({
-        name: account.name,
-        email: account.email,
-        role: APP_ROLE[account.role] ?? 'Player',
-        serverId: account.id,
-        team,
-      });
+      signIn(
+        {
+          name: account.name,
+          email: account.email,
+          role: APP_ROLE[account.role] ?? 'Player',
+          serverId: account.id,
+          approved: account.approved,
+          team: toAppTeam(account.team),
+        },
+        account.token ?? '',
+      );
     } catch (e) {
       haptics.error();
       setError(e instanceof Error ? e.message : 'Could not sign in.');
