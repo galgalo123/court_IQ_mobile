@@ -6,13 +6,21 @@ import { FixtureCard } from '@/components/fixture-list';
 import { Badge, EmptyState, ErrorText, GradientButton, Reveal, Screen } from '@/components/kit';
 import { LineupSetup } from '@/components/lineup-setup';
 import { LiveGame } from '@/components/live-game';
+import { OpponentSetup } from '@/components/opponent-setup';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { splitFixtures } from '@/features/fixtures';
 import { listSavedGames, loadGame } from '@/features/game/storage';
-import type { GameState, Player } from '@/features/game/types';
+import { oppId, type GameState, type Player } from '@/features/game/types';
 import { positionShort } from '@/features/profile';
-import { getLineupOnServer, type Fixture, type LineupPlayer } from '@/lib/api';
+import {
+  getLineupOnServer,
+  getOpponentLineupOnServer,
+  type Fixture,
+  type LineupPlayer,
+  type OpponentEntry,
+  type OpponentLineup,
+} from '@/lib/api';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useAvailability } from '@/lib/use-medical';
 import { useRoster } from '@/lib/use-roster';
@@ -20,9 +28,10 @@ import { useRoster } from '@/lib/use-roster';
 type Stage =
   | { kind: 'pick' }
   | { kind: 'lineup'; fixture: Fixture; saved: LineupPlayer[] }
-  | { kind: 'game'; fixture: Fixture; lineup: LineupPlayer[]; saved: GameState | null };
+  | { kind: 'opponent'; fixture: Fixture; lineup: LineupPlayer[]; initial: OpponentLineup }
+  | { kind: 'game'; fixture: Fixture; lineup: LineupPlayer[]; opponents: OpponentEntry[]; saved: GameState | null };
 
-// Live tab: choose the game, confirm the line-up, then record.
+// Live tab: choose the game, confirm our line-up and the opponent's, then record.
 export default function LiveScreen() {
   const { user } = useAuth();
   const { fixtures, error: fixtureError } = useFixtures();
@@ -59,7 +68,7 @@ export default function LiveScreen() {
           jersey: p.jersey,
           starter: false,
         }));
-        setStage({ kind: 'game', fixture, lineup, saved: local });
+        setStage({ kind: 'game', fixture, lineup, opponents: [], saved: local });
         return;
       }
       const saved = await getLineupOnServer(fixture.id, user!.serverId);
@@ -68,6 +77,18 @@ export default function LiveScreen() {
       setError(e instanceof Error ? e.message : 'Could not load the line-up.');
     } finally {
       setLoadingId(null);
+    }
+  }
+
+  // After our line-up is saved: load the opponent's players (and ones remembered from earlier games).
+  async function toOpponent(fixture: Fixture, lineup: LineupPlayer[]) {
+    setError('');
+    try {
+      const initial = await getOpponentLineupOnServer(fixture.id, user!.serverId);
+      setStage({ kind: 'opponent', fixture, lineup, initial });
+    } catch {
+      // Offline after saving the line-up is unlikely; go straight to recording rather than block the game.
+      setStage({ kind: 'game', fixture, lineup, opponents: [], saved: null });
     }
   }
 
@@ -84,6 +105,8 @@ export default function LiveScreen() {
       position: positionShort(l.position),
     }));
     const starters = stage.lineup.filter((l) => l.starter).map((l) => String(l.rosterPlayerId));
+    const oppPlayers: Player[] = stage.opponents.map((o) => ({ id: oppId(o.jersey), jersey: o.jersey, name: o.name ?? '', position: '' }));
+    const oppStarters = stage.opponents.filter((o) => o.starter).map((o) => oppId(o.jersey));
     return (
       <LiveGame
         key={stage.fixture.id}
@@ -92,6 +115,8 @@ export default function LiveScreen() {
         saved={stage.saved}
         roster={players}
         starters={starters}
+        oppRoster={oppPlayers}
+        oppStarters={oppStarters}
         opponent={stage.fixture.opponent}
         teamName={user.team.name}
         onExit={leaveGame}
@@ -108,7 +133,19 @@ export default function LiveScreen() {
         availability={availability ?? []}
         userId={user.serverId}
         onBack={() => setStage({ kind: 'pick' })}
-        onStart={(lineup) => setStage({ kind: 'game', fixture: stage.fixture, lineup, saved: null })}
+        onStart={(lineup) => toOpponent(stage.fixture, lineup)}
+      />
+    );
+  }
+
+  if (stage.kind === 'opponent') {
+    return (
+      <OpponentSetup
+        fixture={stage.fixture}
+        userId={user.serverId}
+        initial={stage.initial}
+        onBack={() => setStage({ kind: 'lineup', fixture: stage.fixture, saved: stage.lineup })}
+        onStart={(opponents) => setStage({ kind: 'game', fixture: stage.fixture, lineup: stage.lineup, opponents, saved: null })}
       />
     );
   }

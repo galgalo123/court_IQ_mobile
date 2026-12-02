@@ -25,7 +25,7 @@ export function TeamScreen() {
           <IconBubble icon="analytics" tone="violet" />
           <View style={styles.flex}>
             <Text style={styles.linkTitle}>Season stats</Text>
-            <Text style={styles.linkBody}>Record, leaders and every player’s averages</Text>
+            <Text style={styles.linkBody}>Record, leaders and every playerâ€™s averages</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={palette.faint} />
         </Card>

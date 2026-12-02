@@ -1,11 +1,25 @@
 export type Team = 'us' | 'opp';
 
+// Our players use their roster id ("12"). Opponent players use "o" plus their jersey number ("o23"), and
+// OPP_UNKNOWN stands for an opponent the manager didn't see clearly.
 export type Player = {
-  id: string; // roster player id as a string
+  id: string;
   jersey: number;
   name: string;
   position: string;
 };
+
+export const OPP_UNKNOWN = 'o?';
+
+export const isOpp = (id: string) => id.startsWith('o');
+export const oppId = (jersey: number) => `o${jersey}`;
+export const teamOf = (id: string): Team => (isOpp(id) ? 'opp' : 'us');
+
+// The id the server stores: the roster id for our players, the jersey number for opponents, or null.
+export function serverPlayerId(id: string | null): number | null {
+  if (id === null || id === OPP_UNKNOWN) return null;
+  return Number(isOpp(id) ? id.slice(1) : id);
+}
 
 export type StatKind =
   | 'FG2_MADE' | 'FG2_MISS'
@@ -22,7 +36,7 @@ export type GameEvent = {
   clockSeconds: number; // game clock remaining when the event happened
   team: Team;
   kind: StatKind;
-  playerId: string | null; // null for opponent events
+  playerId: string | null; // null for an opponent the manager didn't identify
   assistId: string | null; // set on made field goals when an assist is recorded
   points: number;
 };
@@ -52,6 +66,13 @@ export type GameState = {
   lastTickMs: number | null;
   roster: Player[];
   onCourt: string[];
+  // The opponent's players and who is on court for them. Empty when only their score is recorded.
+  oppRoster: Player[];
+  oppOnCourt: string[];
+  oppStarters: string[];
+  // Bumped whenever an opponent player is added during the game; the line-up is re-sent until saved.
+  oppVersion: number;
+  oppSavedVersion: number;
   minutesSeconds: Record<string, number>;
   events: GameEvent[];
   nextEventId: number;
@@ -77,4 +98,6 @@ export type GameAction =
   | { type: 'SKIP_ASSIST' }
   | ({ type: 'UNDO' } & Stamp)
   | ({ type: 'END'; stopId: string } & Stamp)
+  | { type: 'ADD_OPP_PLAYER'; jersey: number; name: string }
+  | { type: 'OPP_SAVED'; version: number }
   | { type: 'ACK'; clientIds: string[] };

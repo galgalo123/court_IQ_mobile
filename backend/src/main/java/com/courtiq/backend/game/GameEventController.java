@@ -161,16 +161,28 @@ public class GameEventController {
         if (e.period() == null || e.period() < 1 || e.period() > 10) return "period must be between 1 and 10";
         if (e.clockSeconds() == null || e.clockSeconds() < 0 || e.clockSeconds() > 3600) return "invalid game clock";
         boolean ours = !"OPP".equalsIgnoreCase(e.team());
-        if (STATS.contains(e.type()) && ours && !teamPlayers.contains(e.playerId())) return "player is not on this team";
-        if (e.type().equals("ASSIST") && (e.refClientId() == null || !teamPlayers.contains(e.playerId()))) {
-            return "an assist needs the basket and a player on this team";
+        if (ours) {
+            if (STATS.contains(e.type()) && !teamPlayers.contains(e.playerId())) return "player is not on this team";
+            if (e.type().equals("ASSIST") && (e.refClientId() == null || !teamPlayers.contains(e.playerId()))) {
+                return "an assist needs the basket and a player on this team";
+            }
+            if (e.type().equals("SUB")) {
+                if (!teamPlayers.contains(e.playerId())) return "the player coming on is not on this team";
+                if (e.otherPlayerId() != null && !teamPlayers.contains(e.otherPlayerId())) return "the player going off is not on this team";
+            }
+        } else {
+            // Opponent players are recorded by jersey number, or with no player when the manager didn't see who.
+            if (e.playerId() != null && !isJersey(e.playerId())) return "opponent players are recorded by jersey number (0-99)";
+            if (e.otherPlayerId() != null && !isJersey(e.otherPlayerId())) return "opponent players are recorded by jersey number (0-99)";
+            if (e.type().equals("ASSIST") && (e.refClientId() == null || e.playerId() == null)) return "an assist needs the basket and a player";
+            if (e.type().equals("SUB") && e.playerId() == null) return "a substitution needs the player coming on";
         }
         if (e.type().equals("VOID") && e.refClientId() == null) return "an undo needs the event it undoes";
-        if (e.type().equals("SUB")) {
-            if (!teamPlayers.contains(e.playerId())) return "the player coming on is not on this team";
-            if (e.otherPlayerId() != null && !teamPlayers.contains(e.otherPlayerId())) return "the player going off is not on this team";
-        }
         return null;
+    }
+
+    private static boolean isJersey(Long n) {
+        return n >= 0 && n <= 99;
     }
 
     static EventView view(GameEvent e) {

@@ -1,4 +1,4 @@
-import type { GameEvent, Team } from './types';
+import { teamOf, type GameEvent, type Team } from './types';
 
 export function teamPoints(events: GameEvent[], team: Team): number {
   return events.reduce((total, e) => (e.team === team ? total + e.points : total), 0);
@@ -31,9 +31,10 @@ export function playerLine(events: GameEvent[], playerId: string, minutesSeconds
     minutesSeconds: minutesSeconds[playerId] ?? 0,
   };
 
+  const team = teamOf(playerId);
   for (const e of events) {
-    if (e.team === 'us' && e.assistId === playerId) line.ast += 1;
-    if (e.team !== 'us' || e.playerId !== playerId) continue;
+    if (e.team === team && e.assistId === playerId) line.ast += 1;
+    if (e.team !== team || e.playerId !== playerId) continue;
 
     line.points += e.points;
     switch (e.kind) {

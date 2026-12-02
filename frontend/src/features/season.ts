@@ -39,6 +39,9 @@ export type SeasonSummary = {
   draws: number; // a recorded game can end level if the manager ends it early
   totals: Totals;
   oppPoints: number;
+  // What opponents did against us, from games where their players were tracked.
+  oppTotals: Totals;
+  oppTrackedGames: number;
   me: PlayerSeason | null;
 };
 
@@ -65,6 +68,8 @@ export function buildSeason(season: Season): SeasonSummary {
   const teamGames: TeamGame[] = [];
   const totals = zero();
   let oppPoints = 0;
+  const oppTotals = zero();
+  let oppTrackedGames = 0;
 
   for (const g of games) {
     const box = buildBoxScore(g.events);
@@ -81,6 +86,10 @@ export function buildSeason(season: Season): SeasonSummary {
       ps.gp += 1;
       add(ps.totals, stats);
       ps.games.push({ ...stats, ...gameInfo(g) });
+    }
+    if (box.oppPlayers.length > 0) {
+      oppTrackedGames += 1;
+      add(oppTotals, { ...box.oppTeam, min: 0, plusMinus: 0 });
     }
     teamTotals.plusMinus = g.teamScore - g.opponentScore;
     add(totals, teamTotals);
@@ -106,6 +115,8 @@ export function buildSeason(season: Season): SeasonSummary {
     draws: teamGames.filter((g) => g.us === g.opp).length,
     totals,
     oppPoints,
+    oppTotals,
+    oppTrackedGames,
     me,
   };
 }

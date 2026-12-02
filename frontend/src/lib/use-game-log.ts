@@ -2,29 +2,32 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { useAuth } from '@/contexts/auth-context';
-import { getGameLogOnServer, getLineupOnServer, type GameLog, type LineupPlayer } from '@/lib/api';
+import { getGameLogOnServer, getLineupOnServer, getOpponentLineupOnServer, type GameLog, type LineupPlayer, type OpponentEntry } from '@/lib/api';
 
 const LIVE_REFRESH_MS = 5000;
 
-// A game's event log and line-up. While the game is live it refreshes every few seconds, so players and
+// A game's event log and both line-ups. While the game is live it refreshes every few seconds, so players and
 // staff can follow along.
 export function useGameLog(fixtureId: number) {
   const { user } = useAuth();
   const userId = user?.serverId;
   const [log, setLog] = useState<GameLog | null>(null);
   const [lineup, setLineup] = useState<LineupPlayer[]>([]);
+  const [opponents, setOpponents] = useState<OpponentEntry[]>([]);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!userId || !fixtureId) return null;
     try {
-      const [nextLog, nextLineup] = await Promise.all([
+      const [nextLog, nextLineup, nextOpp] = await Promise.all([
         getGameLogOnServer(fixtureId, userId),
         getLineupOnServer(fixtureId, userId),
+        getOpponentLineupOnServer(fixtureId, userId).catch(() => null),
       ]);
       setLog(nextLog);
       setLineup(nextLineup);
+      if (nextOpp) setOpponents(nextOpp.players);
       setError('');
       setUpdatedAt(Date.now());
       return nextLog;
@@ -50,5 +53,5 @@ export function useGameLog(fixtureId: number) {
     }, [load]),
   );
 
-  return { log, lineup, error, updatedAt, reload: load };
+  return { log, lineup, opponents, error, updatedAt, reload: load };
 }

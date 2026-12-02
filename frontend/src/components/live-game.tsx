@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, SlideOutDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import { Ionicons, PressableScale, PulseDot, type IconName } from '@/components/
 import { gradients, palette } from '@/constants/palette';
 import { playerLine, teamPoints } from '@/features/game/stats';
 import type { SyncStatus } from '@/features/game/sync';
-import type { GameState, Player, StatKind } from '@/features/game/types';
+import { OPP_UNKNOWN, oppId, teamOf, type GameState, type Player, type StatKind, type Team } from '@/features/game/types';
 import { useGame } from '@/features/game/useGame';
 import { haptics } from '@/lib/haptics';
 
@@ -46,6 +46,9 @@ const EVENT_TEXT: Record<StatKind, string> = {
 };
 
 const MADE: StatKind[] = ['FG2_MADE', 'FG3_MADE', 'FT_MADE'];
+
+// Stands in for an opponent the manager didn't see clearly; their stats count for the team only.
+const UNKNOWN_PLAYER: Player = { id: OPP_UNKNOWN, jersey: -1, name: 'Unknown', position: '' };
 
 function formatClock(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -101,14 +104,16 @@ ${message}`) ?? true) onYes();
   ]);
 }
 
-// The live game: scoreboard, players on court, stat pad, bench and play-by-play. Everything is saved on
-// the phone as it happens and uploaded whenever there is a connection.
+// The live game: scoreboard, both teams on court, stat pad, benches and play-by-play. Everything is saved
+// on the phone as it happens and uploaded whenever there is a connection.
 export function LiveGame({
   fixtureId,
   userId,
   saved,
   roster,
   starters,
+  oppRoster,
+  oppStarters,
   opponent,
   teamName,
   onExit,
@@ -118,12 +123,15 @@ export function LiveGame({
   saved: GameState | null;
   roster: Player[];
   starters: string[];
+  oppRoster: Player[];
+  oppStarters: string[];
   opponent: string;
   teamName: string;
   onExit: () => void;
 }) {
-  const { state, actions, sync } = useGame({ fixtureId, roster, starters, saved, userId });
+  const { state, actions, sync } = useGame({ fixtureId, roster, starters, oppRoster, oppStarters, saved, userId });
   const opponentName = opponent;
+  const [adding, setAdding] = useState(false);
 
   function endGame() {
     confirm(
@@ -139,39 +147,76 @@ export function LiveGame({
 
   const onCourt = state.roster.filter((p) => state.onCourt.includes(p.id));
   const bench = state.roster.filter((p) => !state.onCourt.includes(p.id));
-  const selected = state.roster.find((p) => p.id === state.selectedPlayerId) ?? null;
-  const selectedOnCourt = selected !== null && onCourt.some((p) => p.id === selected.id);
-  const pending = state.pendingAssistEventId !== null;
+  const oppOnCourt = state.oppRoster.filter((p) => state.oppOnCourt.includes(p.id));
+  const oppBench = state.oppRoster.filter((p) => !state.oppOnCourt.includes(p.id));
+  const tracksOpp = state.oppRoster.length > 0;
 
-  const names = useMemo(() => new Map(state.roster.map((p) => [p.id, p] as const)), [state.roster]);
+  const everyone = useMemo(
+    () => new Map([...state.roster, ...state.oppRoster, UNKNOWN_PLAYER].map((p) => [p.id, p] as const)),
+    [state.roster, state.oppRoster],
+  );
+  const selected = state.selectedPlayerId ? (everyone.get(state.selectedPlayerId) ?? null) : null;
+  const selectedTeam: Team | null = selected ? teamOf(selected.id) : null;
+  const selectedOnCourt =
+    selected !== null &&
+    (selected.id === OPP_UNKNOWN || (selectedTeam === 'us' ? state.onCourt : state.oppOnCourt).includes(selected.id));
+
+  const pendingShot = state.pendingAssistEventId !== null ? state.events.find((e) => e.id === state.pendingAssistEventId) : undefined;
+  const assistOptions = pendingShot
+    ? (pendingShot.team === 'us' ? onCourt : oppOnCourt).filter((p) => p.id !== pendingShot.playerId)
+    : [];
+
   const ourPoints = teamPoints(state.events, 'us');
   const theirPoints = teamPoints(state.events, 'opp');
   const recent = [...state.events].reverse().slice(0, 8);
-  const assistOptions = onCourt.filter((p) => p.id !== selected?.id);
 
-  function record(kind: StatKind, team: 'us' | 'opp') {
+  function record(kind: StatKind, team: Team) {
     if (MADE.includes(kind)) haptics.success();
     else haptics.press();
     actions.record(kind, team);
   }
 
   function handleBench(p: Player) {
-    haptics.heavy();
-    if (selectedOnCourt && selected) actions.sub(p.id, selected.id);
-    else if (onCourt.length < 5) actions.sub(p.id, null);
+    const team = teamOf(p.id);
+    const court = team === 'us' ? state.onCourt : state.oppOnCourt;
+    const outgoing = selected && selectedTeam === team && court.includes(selected.id) ? selected : null;
+    if (outgoing) {
+      haptics.heavy();
+      actions.sub(p.id, outgoing.id);
+    } else if (court.length < 5) {
+      haptics.heavy();
+      actions.sub(p.id, null);
+    } else {
+      haptics.warning();
+    }
   }
 
-  const benchHint = selectedOnCourt
-    ? `Tap a bench player to sub in for #${selected?.jersey}`
-    : onCourt.length < 5
-      ? 'Tap a player to bring them on'
-      : 'Select a player on court, then tap who comes in';
+  function benchHint(team: Team) {
+    const court = team === 'us' ? state.onCourt : state.oppOnCourt;
+    if (selected && selectedTeam === team && court.includes(selected.id)) return `Tap who comes in for #${selected.jersey}`;
+    if (court.length < 5) return 'Tap a player to bring them on';
+    return 'Select a player on court, then tap who comes in';
+  }
+
+  function addOpponent(jersey: number, name: string) {
+    actions.addOpponent(jersey, name);
+    // A new player goes straight on court while the opponent has fewer than five out there.
+    if (state.oppOnCourt.length < 5 && !state.oppOnCourt.includes(oppId(jersey))) actions.sub(oppId(jersey), null);
+  }
+
+  const nameOf = (id: string | null, team: Team) => {
+    if (id === null) return team === 'us' ? teamName : opponentName;
+    const p = everyone.get(id);
+    if (!p) return team === 'us' ? teamName : opponentName;
+    if (team === 'opp') return p.name ? `${abbreviation(opponentName)} #${p.jersey} ${shortName(p.name)}` : `${abbreviation(opponentName)} #${p.jersey}`;
+    return `#${p.jersey} ${shortName(p.name)}`;
+  };
 
   return (
     <View style={styles.screen}>
       <LinearGradient colors={gradients.court} style={styles.glow} pointerEvents="none" />
       <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* Scoreboard */}
           <Animated.View entering={FadeInDown.duration(400)}>
             <LinearGradient colors={['#1F1410', '#13151D']} style={styles.board}>
@@ -201,7 +246,7 @@ export function LiveGame({
                 </View>
 
                 <View style={[styles.teamCol, styles.right]}>
-                  <Text style={styles.teamAbbr}>{abbreviation(opponentName)}</Text>
+                  <Text style={[styles.teamAbbr, styles.teamAbbrOpp]}>{abbreviation(opponentName)}</Text>
                   <Animated.Text key={`opp-${theirPoints}`} entering={ZoomIn.springify().damping(10)} style={[styles.score, styles.scoreOpp]}>
                     {theirPoints}
                   </Animated.Text>
@@ -234,25 +279,35 @@ export function LiveGame({
             </LinearGradient>
           </Animated.View>
 
-          {/* Opponent scoring */}
-          <View style={styles.oppRow}>
-            <Text style={styles.oppLabel}>{opponentName.toUpperCase()}</Text>
-            {(
-              [
-                ['FT_MADE', '+1'],
-                ['FG2_MADE', '+2'],
-                ['FG3_MADE', '+3'],
-              ] as const
-            ).map(([kind, label]) => (
-              <PressableScale key={kind} haptic="none" onPress={() => record(kind, 'opp')} style={styles.oppBtn}>
-                <Text style={styles.oppText}>{label}</Text>
+          {/* Opponent: quick score buttons until their players are being tracked */}
+          {!tracksOpp ? (
+            <>
+              <View style={styles.oppRow}>
+                <Text style={styles.oppLabel} numberOfLines={1}>
+                  {opponentName.toUpperCase()}
+                </Text>
+                {(
+                  [
+                    ['FT_MADE', '+1'],
+                    ['FG2_MADE', '+2'],
+                    ['FG3_MADE', '+3'],
+                  ] as const
+                ).map(([kind, label]) => (
+                  <PressableScale key={kind} haptic="none" onPress={() => record(kind, 'opp')} style={styles.oppBtn}>
+                    <Text style={styles.oppText}>{label}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+              <PressableScale haptic="tap" onPress={() => setAdding(true)} style={styles.trackOpp}>
+                <Ionicons name="shirt-outline" size={15} color={palette.info} />
+                <Text style={styles.trackOppText}>Track {opponentName}’s players by jersey</Text>
               </PressableScale>
-            ))}
-          </View>
+            </>
+          ) : null}
 
-          {/* On court */}
+          {/* Our team on court */}
           <View style={styles.sectionRow}>
-            <Text style={styles.section}>ON COURT</Text>
+            <Text style={styles.section}>{abbreviation(teamName)} · ON COURT</Text>
             <Text style={styles.sectionHint}>{onCourt.length}/5 · tap to select</Text>
           </View>
           <Animated.View layout={LinearTransition.springify()} style={styles.court}>
@@ -275,22 +330,71 @@ export function LiveGame({
             })}
           </Animated.View>
 
-          {/* Stat pad */}
-          {selected && selectedOnCourt ? (
-            <Animated.View entering={FadeInDown.springify().damping(16)} style={styles.pad}>
+          {/* Opponent on court: compact jersey chips, plus "?" for a player you didn't see */}
+          {tracksOpp ? (
+            <>
+              <View style={styles.sectionRow}>
+                <Text style={[styles.section, styles.sectionOpp]}>{abbreviation(opponentName)} · ON COURT</Text>
+                <Text style={styles.sectionHint}>{oppOnCourt.length}/5</Text>
+              </View>
+              <Animated.View layout={LinearTransition.springify()} style={styles.oppCourt}>
+                {oppOnCourt.map((p) => {
+                  const line = playerLine(state.events, p.id, state.minutesSeconds);
+                  const active = p.id === state.selectedPlayerId;
+                  return (
+                    <PressableScale
+                      key={p.id}
+                      haptic="select"
+                      onPress={() => actions.selectPlayer(p.id)}
+                      style={[styles.oppChip, active && styles.oppChipOn, line.fouls >= 4 && !active && styles.tileFoul]}
+                      accessibilityLabel={`Opponent number ${p.jersey}`}
+                    >
+                      <Text style={[styles.oppChipJersey, active && styles.onText]}>{p.jersey}</Text>
+                      <Text style={[styles.oppChipPts, active && styles.onText]}>{line.points} pts</Text>
+                      <FoulDots fouls={line.fouls} active={active} />
+                    </PressableScale>
+                  );
+                })}
+                <PressableScale
+                  haptic="select"
+                  onPress={() => actions.selectPlayer(OPP_UNKNOWN)}
+                  style={[styles.oppChip, styles.oppChipUnknown, state.selectedPlayerId === OPP_UNKNOWN && styles.oppChipOn]}
+                  accessibilityLabel="Opponent player you didn't see"
+                >
+                  <Text style={[styles.oppChipJersey, state.selectedPlayerId === OPP_UNKNOWN && styles.onText]}>?</Text>
+                  <Text style={[styles.oppChipPts, state.selectedPlayerId === OPP_UNKNOWN && styles.onText]}>unsure</Text>
+                </PressableScale>
+              </Animated.View>
+            </>
+          ) : null}
+
+          {/* Stat pad, for whichever player is selected */}
+          {selected && selectedOnCourt && selectedTeam ? (
+            <Animated.View
+              key={selectedTeam}
+              entering={FadeInDown.springify().damping(16)}
+              style={[styles.pad, selectedTeam === 'opp' && styles.padOpp]}
+            >
               <View style={styles.padHead}>
-                <Text style={styles.padTitle}>
-                  #{selected.jersey} {selected.name}
-                </Text>
-                <PadLine events={state.events} playerId={selected.id} minutes={state.minutesSeconds} />
+                <View style={styles.padTitleRow}>
+                  <View style={[styles.teamPill, selectedTeam === 'opp' ? styles.teamPillOpp : styles.teamPillUs]}>
+                    <Text style={[styles.teamPillText, { color: selectedTeam === 'opp' ? palette.info : palette.accent }]}>
+                      {abbreviation(selectedTeam === 'opp' ? opponentName : teamName)}
+                    </Text>
+                  </View>
+                  <Text style={styles.padTitle} numberOfLines={1}>
+                    {selected.id === OPP_UNKNOWN ? 'Player you didn’t see' : `#${selected.jersey} ${selected.name}`}
+                  </Text>
+                </View>
+                {selected.id !== OPP_UNKNOWN ? <PadLine events={state.events} playerId={selected.id} minutes={state.minutesSeconds} /> : null}
               </View>
               {SHOTS.map(([made, miss]) => (
                 <View key={made.kind} style={styles.shotRow}>
-                  <PressableScale haptic="none" onPress={() => record(made.kind, 'us')} style={[styles.shot, styles.made]} scaleTo={0.94}>
+                  <PressableScale haptic="none" onPress={() => record(made.kind, selectedTeam)} style={[styles.shot, styles.made]} scaleTo={0.94}>
                     <Ionicons name="checkmark-circle" size={22} color={palette.success} />
                     <Text style={[styles.shotText, { color: palette.success }]}>{made.label}</Text>
                   </PressableScale>
-                  <PressableScale haptic="none" onPress={() => record(miss.kind, 'us')} style={[styles.shot, styles.miss]} scaleTo={0.94}>
+                  <PressableScale haptic="none" onPress={() => record(miss.kind, selectedTeam)} style={[styles.shot, styles.miss]} scaleTo={0.94}>
                     <Ionicons name="close-circle" size={22} color={palette.error} />
                     <Text style={[styles.shotText, { color: palette.error }]}>{miss.label}</Text>
                   </PressableScale>
@@ -298,7 +402,7 @@ export function LiveGame({
               ))}
               <View style={styles.otherGrid}>
                 {OTHER.map((a) => (
-                  <PressableScale key={a.kind} haptic="none" onPress={() => record(a.kind, 'us')} style={styles.other} scaleTo={0.94}>
+                  <PressableScale key={a.kind} haptic="none" onPress={() => record(a.kind, selectedTeam)} style={styles.other} scaleTo={0.94}>
                     {a.icon ? <Ionicons name={a.icon} size={18} color={palette.text} /> : null}
                     <Text style={styles.otherText}>{a.label}</Text>
                   </PressableScale>
@@ -308,20 +412,25 @@ export function LiveGame({
           ) : (
             <Animated.View entering={FadeIn} style={styles.hintBox}>
               <Ionicons name="hand-left-outline" size={20} color={palette.muted} />
-              <Text style={styles.hint}>Tap a player on court, then tap what they did.</Text>
+              <Text style={styles.hint}>Tap a player on either team, then tap what they did.</Text>
             </Animated.View>
           )}
 
-          {/* Bench */}
+          {/* Our bench */}
           <View style={styles.sectionRow}>
-            <Text style={styles.section}>BENCH</Text>
+            <Text style={styles.section}>{abbreviation(teamName)} · BENCH</Text>
             <Text style={styles.sectionHint} numberOfLines={1}>
-              {benchHint}
+              {benchHint('us')}
             </Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bench}>
             {bench.map((p) => (
-              <PressableScale key={p.id} haptic="none" onPress={() => handleBench(p)} style={[styles.benchChip, selectedOnCourt && styles.benchReady]}>
+              <PressableScale
+                key={p.id}
+                haptic="none"
+                onPress={() => handleBench(p)}
+                style={[styles.benchChip, selectedTeam === 'us' && selectedOnCourt && styles.benchReady]}
+              >
                 <Text style={styles.benchJersey}>{p.jersey}</Text>
                 <Text style={styles.benchName} numberOfLines={1}>
                   {shortName(p.name)}
@@ -330,6 +439,38 @@ export function LiveGame({
               </PressableScale>
             ))}
           </ScrollView>
+
+          {/* Opponent bench, with a button to add a jersey that wasn't on the list */}
+          {tracksOpp ? (
+            <>
+              <View style={styles.sectionRow}>
+                <Text style={[styles.section, styles.sectionOpp]}>{abbreviation(opponentName)} · BENCH</Text>
+                <Text style={styles.sectionHint} numberOfLines={1}>
+                  {benchHint('opp')}
+                </Text>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bench}>
+                {oppBench.map((p) => (
+                  <PressableScale
+                    key={p.id}
+                    haptic="none"
+                    onPress={() => handleBench(p)}
+                    style={[styles.benchChip, styles.benchChipOpp, selectedTeam === 'opp' && selectedOnCourt && styles.benchReadyOpp]}
+                  >
+                    <Text style={styles.benchJersey}>{p.jersey}</Text>
+                    <Text style={styles.benchName} numberOfLines={1}>
+                      {p.name ? shortName(p.name) : `#${p.jersey}`}
+                    </Text>
+                    <Text style={styles.benchMin}>{formatClock(state.minutesSeconds[p.id] ?? 0)}</Text>
+                  </PressableScale>
+                ))}
+                <PressableScale haptic="tap" onPress={() => setAdding(true)} style={[styles.benchChip, styles.addChip]} accessibilityLabel="Add an opponent player">
+                  <Ionicons name="add" size={24} color={palette.info} />
+                  <Text style={[styles.benchName, { color: palette.info }]}>Add #</Text>
+                </PressableScale>
+              </ScrollView>
+            </>
+          ) : null}
 
           {/* Play-by-play */}
           <View style={styles.sectionRow}>
@@ -346,26 +487,25 @@ export function LiveGame({
           </View>
           {recent.length === 0 ? <Text style={styles.empty}>No plays yet. Start the clock and go.</Text> : null}
           {recent.map((e) => {
-            const p = e.playerId ? names.get(e.playerId) : null;
-            const who = e.team === 'us' ? (p ? `#${p.jersey} ${shortName(p.name)}` : teamName) : opponentName;
-            const assist = e.assistId ? names.get(e.assistId) : null;
+            const assist = e.assistId ? everyone.get(e.assistId) : null;
             const made = MADE.includes(e.kind);
+            const opp = e.team === 'opp';
             return (
-              <Animated.View key={e.id} entering={FadeInDown.duration(250)} exiting={FadeOut} layout={LinearTransition} style={styles.event}>
-                <View style={[styles.eventDot, { backgroundColor: e.team === 'opp' ? palette.faint : made ? palette.success : palette.accent }]} />
+              <Animated.View key={e.id} entering={FadeInDown.duration(250)} exiting={FadeOut} layout={LinearTransition} style={[styles.event, opp && styles.eventOpp]}>
+                <View style={[styles.eventDot, { backgroundColor: opp ? palette.info : made ? palette.success : palette.accent }]} />
                 <Text style={styles.eventTime}>
                   Q{e.period} {formatClock(e.clockSeconds)}
                 </Text>
                 <View style={styles.flex}>
                   <Text style={styles.eventWho} numberOfLines={1}>
-                    {who}
+                    {nameOf(e.playerId, e.team)}
                   </Text>
                   <Text style={styles.eventWhat} numberOfLines={1}>
                     {EVENT_TEXT[e.kind]}
                     {assist ? ` · assist #${assist.jersey}` : ''}
                   </Text>
                 </View>
-                {e.points > 0 ? <Text style={[styles.eventPts, e.team === 'opp' && styles.eventPtsOpp]}>+{e.points}</Text> : null}
+                {e.points > 0 ? <Text style={[styles.eventPts, opp && styles.eventPtsOpp]}>+{e.points}</Text> : null}
               </Animated.View>
             );
           })}
@@ -379,12 +519,17 @@ export function LiveGame({
         </ScrollView>
       </SafeAreaView>
 
-      {/* Assist sheet */}
-      {pending ? (
+      {/* Assist sheet: teammates of the shooter who are on court */}
+      {pendingShot ? (
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.scrim}>
           <Animated.View entering={SlideInDown.springify().damping(18)} exiting={SlideOutDown.duration(180)} style={styles.sheet}>
             <View style={styles.grabber} />
-            <Text style={styles.sheetTitle}>Who assisted?</Text>
+            <Text style={styles.sheetTitle}>
+              Who assisted?{' '}
+              <Text style={{ color: pendingShot.team === 'opp' ? palette.info : palette.accent }}>
+                {abbreviation(pendingShot.team === 'opp' ? opponentName : teamName)}
+              </Text>
+            </Text>
             <View style={styles.assistGrid}>
               {assistOptions.map((p) => (
                 <PressableScale
@@ -393,9 +538,9 @@ export function LiveGame({
                   onPress={() => actions.assignAssist(p.id)}
                   style={styles.assist}
                 >
-                  <Text style={styles.assistJersey}>{p.jersey}</Text>
+                  <Text style={[styles.assistJersey, pendingShot.team === 'opp' && { color: palette.info }]}>{p.jersey}</Text>
                   <Text style={styles.assistName} numberOfLines={1}>
-                    {shortName(p.name)}
+                    {p.name ? shortName(p.name) : `#${p.jersey}`}
                   </Text>
                 </PressableScale>
               ))}
@@ -405,6 +550,15 @@ export function LiveGame({
             </PressableScale>
           </Animated.View>
         </Animated.View>
+      ) : null}
+
+      {adding ? (
+        <AddOpponentSheet
+          opponentName={opponentName}
+          taken={state.oppRoster.map((p) => p.jersey)}
+          onAdd={addOpponent}
+          onClose={() => setAdding(false)}
+        />
       ) : null}
 
       {/* Final score once the game has ended */}
@@ -432,6 +586,107 @@ export function LiveGame({
   );
 }
 
+// Adds an opponent jersey during the game. Several can be added in a row; it stays open until closed.
+function AddOpponentSheet({
+  opponentName,
+  taken,
+  onAdd,
+  onClose,
+}: {
+  opponentName: string;
+  taken: number[];
+  onAdd: (jersey: number, name: string) => void;
+  onClose: () => void;
+}) {
+  const [jersey, setJersey] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [added, setAdded] = useState<number[]>([]);
+
+  function add() {
+    if (!/^\d{1,2}$/.test(jersey)) {
+      haptics.warning();
+      return setError('Type their jersey number (0 to 99).');
+    }
+    const n = Number(jersey);
+    if (taken.includes(n)) {
+      haptics.warning();
+      return setError(`#${n} is already listed.`);
+    }
+    haptics.success();
+    onAdd(n, name);
+    setAdded((a) => [...a, n]);
+    setJersey('');
+    setName('');
+    setError('');
+  }
+
+  return (
+    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.scrim}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Animated.View entering={SlideInDown.springify().damping(18)} style={styles.sheet}>
+          <View style={styles.grabber} />
+          <Text style={styles.sheetTitle}>Add a {opponentName} player</Text>
+          <Text style={styles.sheetBody}>New players go straight on court while they have fewer than five out there.</Text>
+          <View style={styles.addRow}>
+            <View style={styles.addJerseyBox}>
+              <Text style={styles.addHash}>#</Text>
+              <TextInput
+                value={jersey}
+                onChangeText={(v) => setJersey(v.replace(/\D/g, '').slice(0, 2))}
+                keyboardType="number-pad"
+                maxLength={2}
+                autoFocus
+                placeholder="23"
+                placeholderTextColor={palette.faint}
+                selectionColor={palette.info}
+                style={styles.addJersey}
+                onSubmitEditing={add}
+                accessibilityLabel="Jersey number"
+              />
+            </View>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Name (optional)"
+              placeholderTextColor={palette.faint}
+              selectionColor={palette.info}
+              style={styles.addName}
+              maxLength={60}
+              onSubmitEditing={add}
+              accessibilityLabel="Name"
+            />
+          </View>
+          {error ? <Text style={styles.addError}>{error}</Text> : null}
+          {added.length > 0 ? <Text style={styles.addDone}>Added {added.map((n) => `#${n}`).join(', ')}</Text> : null}
+          <View style={styles.addButtons}>
+            <PressableScale haptic="tap" onPress={onClose} style={[styles.noAssist, styles.flex]}>
+              <Text style={styles.noAssistText}>Done</Text>
+            </PressableScale>
+            <PressableScale haptic="none" onPress={add} style={[styles.addBtn, styles.flex]}>
+              <Ionicons name="add" size={20} color="#fff" />
+              <Text style={styles.addBtnText}>Add</Text>
+            </PressableScale>
+          </View>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Animated.View>
+  );
+}
+
+function FoulDots({ fouls, active }: { fouls: number; active?: boolean }) {
+  return (
+    <View style={styles.fouls}>
+      {Array.from({ length: 5 }, (_, i) => (
+        <View
+          key={i}
+          style={[styles.foul, { backgroundColor: i < fouls ? (active ? '#fff' : fouls >= 4 ? palette.error : palette.warning) : active ? 'rgba(255,255,255,0.25)' : palette.raised }]}
+        />
+      ))}
+    </View>
+  );
+}
+
 function PlayerTileBody({ player, points, fouls, minutes, active }: { player: Player; points: number; fouls: number; minutes: number; active?: boolean }) {
   const fg = active ? '#fff' : palette.text;
   const sub = active ? 'rgba(255,255,255,0.8)' : palette.muted;
@@ -446,14 +701,7 @@ function PlayerTileBody({ player, points, fouls, minutes, active }: { player: Pl
       </Text>
       <View style={styles.tileBottom}>
         <Text style={[styles.tileMeta, { color: sub }]}>{formatClock(minutes)}</Text>
-        <View style={styles.fouls}>
-          {Array.from({ length: 5 }, (_, i) => (
-            <View
-              key={i}
-              style={[styles.foul, { backgroundColor: i < fouls ? (active ? '#fff' : fouls >= 4 ? palette.error : palette.warning) : active ? 'rgba(255,255,255,0.25)' : palette.raised }]}
-            />
-          ))}
-        </View>
+        <FoulDots fouls={fouls} active={active} />
       </View>
     </>
   );
@@ -510,7 +758,7 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end' },
   teamAbbr: { color: palette.muted, fontSize: 13, fontWeight: '900', letterSpacing: 2 },
   score: { color: palette.text, fontSize: 64, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -2, lineHeight: 70 },
-  scoreOpp: { color: palette.muted },
+  scoreOpp: { color: palette.text },
   clockCol: { alignItems: 'center', paddingHorizontal: 6 },
   period: { color: palette.accent, fontSize: 13, fontWeight: '900', letterSpacing: 1.5 },
   clock: { color: palette.text, fontSize: 34, fontWeight: '800', fontVariant: ['tabular-nums'] },
@@ -528,6 +776,38 @@ const styles = StyleSheet.create({
   oppLabel: { color: palette.muted, fontSize: 11, fontWeight: '900', letterSpacing: 1, width: 84 },
   oppBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center' },
   oppText: { color: palette.text, fontSize: 18, fontWeight: '900' },
+  trackOpp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(77,163,255,0.35)', backgroundColor: palette.infoSoft },
+  trackOppText: { color: palette.info, fontSize: 13, fontWeight: '800' },
+  teamAbbrOpp: { color: palette.info },
+  sectionOpp: { color: palette.info },
+  oppCourt: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  oppChip: { width: '15.2%', flexGrow: 1, minWidth: 50, height: 70, borderRadius: 14, backgroundColor: palette.surface, borderWidth: 1, borderColor: 'rgba(77,163,255,0.3)', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  oppChipOn: { backgroundColor: palette.info, borderColor: palette.info },
+  oppChipUnknown: { borderStyle: 'dashed' },
+  oppChipJersey: { color: palette.text, fontSize: 22, fontWeight: '900', lineHeight: 24 },
+  oppChipPts: { color: palette.muted, fontSize: 10, fontWeight: '800' },
+  onText: { color: '#fff' },
+  padOpp: { borderColor: 'rgba(77,163,255,0.45)' },
+  padTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  teamPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  teamPillUs: { backgroundColor: palette.accentSoft },
+  teamPillOpp: { backgroundColor: palette.infoSoft },
+  teamPillText: { fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+  benchChipOpp: { borderColor: 'rgba(77,163,255,0.25)' },
+  benchReadyOpp: { borderColor: palette.info, borderStyle: 'dashed' },
+  addChip: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: palette.info },
+  eventOpp: { borderLeftWidth: 3, borderLeftColor: palette.info },
+  sheetBody: { color: palette.muted, fontSize: 14, lineHeight: 20, marginTop: -6 },
+  addRow: { flexDirection: 'row', gap: 8 },
+  addJerseyBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.raised, borderRadius: 16, borderWidth: 1.5, borderColor: palette.info, paddingHorizontal: 10, height: 58, width: 92 },
+  addHash: { color: palette.faint, fontSize: 18, fontWeight: '900' },
+  addJersey: { flex: 1, color: palette.text, fontSize: 26, fontWeight: '900', textAlign: 'center', padding: 0 },
+  addName: { flex: 1, height: 58, backgroundColor: palette.raised, borderRadius: 16, borderWidth: 1.5, borderColor: palette.border, paddingHorizontal: 14, color: palette.text, fontSize: 15, fontWeight: '600' },
+  addError: { color: palette.error, fontSize: 13, fontWeight: '700' },
+  addDone: { color: palette.success, fontSize: 13, fontWeight: '700' },
+  addButtons: { flexDirection: 'row', gap: 10 },
+  addBtn: { height: 52, borderRadius: 16, backgroundColor: palette.info, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  addBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4 },
   section: { color: palette.text, fontSize: 13, fontWeight: '900', letterSpacing: 1.4 },
@@ -582,7 +862,7 @@ const styles = StyleSheet.create({
   eventWho: { color: palette.text, fontSize: 14, fontWeight: '800' },
   eventWhat: { color: palette.muted, fontSize: 12 },
   eventPts: { color: palette.success, fontSize: 16, fontWeight: '900' },
-  eventPtsOpp: { color: palette.muted },
+  eventPtsOpp: { color: palette.info },
   bottomPad: { height: 24 },
 
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },

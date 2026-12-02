@@ -9,12 +9,14 @@ import { Avatar, Badge, Card, EmptyState, ErrorText, IconButton, Ionicons, Pulse
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { formatWhen } from '@/features/fixtures';
-import { buildBoxScore, minutes, pct, trueShooting, type PlayerBox, type PlayLine } from '@/features/game/boxscore';
+import { buildBoxScore, minutes, pct, trueShooting, UNKNOWN, type PlayerBox, type PlayLine, type TeamBox } from '@/features/game/boxscore';
 import { leagueName } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
 import { useGameLog } from '@/lib/use-game-log';
 
-type Tab = 'box' | 'plays' | 'leaders';
+type Tab = 'box' | 'team' | 'leaders' | 'plays';
+type Side = 'us' | 'opp';
+type Person = { jersey: number | string; name: string };
 
 const PLAY_TEXT: Record<string, string> = {
   FG2_MADE: 'made a 2-pointer',
@@ -67,12 +69,19 @@ export default function GameScreen() {
   const fixtureId = Number(id);
   const { user } = useAuth();
   const { fixtures } = useFixtures();
-  const { log, lineup, error, updatedAt } = useGameLog(fixtureId);
+  const { log, lineup, opponents, error, updatedAt } = useGameLog(fixtureId);
   const [tab, setTab] = useState<Tab>('box');
+  const [side, setSide] = useState<Side>('us');
 
   const fixture = fixtures?.find((f) => f.id === fixtureId) ?? null;
   const box = useMemo(() => (log ? buildBoxScore(log.events) : null), [log]);
-  const people = useMemo(() => new Map(lineup.map((l) => [l.rosterPlayerId, l] as const)), [lineup]);
+  const people = useMemo(() => new Map<number, Person>(lineup.map((l) => [l.rosterPlayerId, l] as const)), [lineup]);
+  // Opponents are keyed by jersey number; plays the manager couldn't attribute go to "Unknown".
+  const oppPeople = useMemo(() => {
+    const map = new Map<number, Person>(opponents.map((o) => [o.jersey, { jersey: o.jersey, name: o.name ?? `Player #${o.jersey}` }] as const));
+    map.set(UNKNOWN, { jersey: '', name: 'Unknown players' });
+    return map;
+  }, [opponents]);
   const myRosterId = lineup.find((l) => l.userId === user?.serverId)?.rosterPlayerId ?? null;
 
   const teamName = user?.team.name ?? 'Us';
@@ -82,11 +91,20 @@ export default function GameScreen() {
   const usScore = box && hasStats ? box.usScore : (fixture?.teamScore ?? 0);
   const oppScore = box && hasStats ? box.oppScore : (fixture?.opponentScore ?? 0);
 
+  const opponentName = fixture?.opponent ?? 'Opponent';
   const nameOf = (rid: number | null) => {
     if (rid === null) return teamName;
     const p = people.get(rid);
     return p ? `#${p.jersey} ${p.name}` : 'Player';
   };
+  const oppNameOf = (jersey: number | null) => {
+    if (jersey === null || jersey === UNKNOWN) return opponentName;
+    const o = opponents.find((x) => x.jersey === jersey);
+    return o?.name ? `#${jersey} ${o.name}` : `${opponentName} #${jersey}`;
+  };
+  const tracksOpp = (box?.oppPlayers.length ?? 0) > 0;
+  const showOpp = side === 'opp' && tracksOpp;
+  const shown = box ? (showOpp ? box.oppTeam : box.team) : null;
 
   return (
     <View style={styles.screen}>
@@ -192,29 +210,68 @@ export default function GameScreen() {
                 value={tab}
                 onChange={setTab}
                 options={[
-                  { value: 'box', label: 'Box score' },
+                  { value: 'box', label: 'Box' },
+                  { value: 'team', label: 'Team stats' },
                   { value: 'leaders', label: 'Leaders' },
                   { value: 'plays', label: 'Plays' },
                 ]}
               />
 
-              {tab === 'box' ? <BoxTable box={box.players} totals={box.team} people={people} onCourt={live ? box.onCourt : []} me={myRosterId} /> : null}
+              {tab === 'box' && tracksOpp ? (
+                <Segmented
+                  value={side}
+                  onChange={setSide}
+                  options={[
+                    { value: 'us', label: teamName },
+                    { value: 'opp', label: opponentName },
+                  ]}
+                />
+              ) : null}
               {tab === 'box' ? (
+                <BoxTable
+                  key={showOpp ? 'opp' : 'us'}
+                  box={showOpp ? box.oppPlayers : box.players}
+                  totals={showOpp ? box.oppTeam : box.team}
+                  people={showOpp ? oppPeople : people}
+                  onCourt={live ? (showOpp ? box.oppOnCourt : box.onCourt) : []}
+                  me={showOpp ? null : myRosterId}
+                  opponent={showOpp}
+                />
+              ) : null}
+              {tab === 'box' && shown ? (
                 <View style={styles.teamShooting}>
-                  <ShootTile label="FG" made={box.team.fgm} att={box.team.fga} />
-                  <ShootTile label="3PT" made={box.team.tpm} att={box.team.tpa} />
-                  <ShootTile label="FT" made={box.team.ftm} att={box.team.fta} />
+                  <ShootTile label="FG" made={shown.fgm} att={shown.fga} />
+                  <ShootTile label="3PT" made={shown.tpm} att={shown.tpa} />
+                  <ShootTile label="FT" made={shown.ftm} att={shown.fta} />
                 </View>
               ) : null}
+              {tab === 'box' && !tracksOpp ? (
+                <Text style={styles.muted}>Only {opponentName}’s score was recorded in this game.</Text>
+              ) : null}
 
-              {tab === 'leaders' ? <Leaders players={box.players} nameOf={nameOf} /> : null}
+              {tab === 'team' ? (
+                <TeamCompare us={box.team} opp={box.oppTeam} usScore={box.usScore} oppScore={box.oppScore} teamName={teamName} opponentName={opponentName} detailed={tracksOpp} />
+              ) : null}
+
+              {tab === 'leaders' ? (
+                <>
+                  <Text style={styles.leadersHead}>{teamName.toUpperCase()}</Text>
+                  <Leaders players={box.players} nameOf={nameOf} />
+                  {tracksOpp ? (
+                    <>
+                      <Text style={[styles.leadersHead, styles.leadersHeadOpp]}>{opponentName.toUpperCase()}</Text>
+                      <Leaders players={box.oppPlayers.filter((p) => p.playerId !== UNKNOWN)} nameOf={oppNameOf} opponent />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
 
               {tab === 'plays' ? (
                 <View style={styles.plays}>
                   {box.plays.length === 0 ? <Text style={styles.muted}>No plays yet.</Text> : null}
                   {box.plays.map((pl, i) => (
                     <Reveal key={pl.clientId} index={Math.min(i, 12)}>
-                      <PlayRow play={pl} nameOf={nameOf} opponent={fixture?.opponent ?? 'Opponent'} me={myRosterId} />
+                      <PlayRow play={pl} nameOf={nameOf} oppNameOf={oppNameOf} me={myRosterId} />
                     </Reveal>
                   ))}
                 </View>
@@ -233,12 +290,14 @@ function BoxTable({
   people,
   onCourt,
   me,
+  opponent = false,
 }: {
   box: PlayerBox[];
-  totals: Omit<PlayerBox, 'playerId' | 'min' | 'plusMinus'>;
-  people: Map<number, { jersey: number; name: string }>;
+  totals: TeamBox;
+  people: Map<number, Person>;
   onCourt: number[];
   me: number | null;
+  opponent?: boolean;
 }) {
   const totalRow: PlayerBox = { ...totals, playerId: -1, min: 0, plusMinus: 0 };
   return (
@@ -253,9 +312,9 @@ function BoxTable({
             return (
               <View key={p.playerId} style={[styles.nameCell, styles.row, mine && styles.mine]}>
                 {onCourt.includes(p.playerId) ? <View style={styles.courtDot} /> : null}
-                <Text style={styles.jersey}>{person?.jersey ?? ''}</Text>
+                <Text style={[styles.jersey, opponent && styles.jerseyOpp]}>{person?.jersey ?? (opponent ? p.playerId : '')}</Text>
                 <Text style={[styles.pname, mine && styles.mineText]} numberOfLines={1}>
-                  {person?.name ?? 'Player'}
+                  {person?.name ?? (opponent ? `Player #${p.playerId}` : 'Player')}
                   {mine ? ' (you)' : ''}
                 </Text>
               </View>
@@ -308,7 +367,7 @@ function ShootTile({ label, made, att }: { label: string; made: number; att: num
   );
 }
 
-function Leaders({ players, nameOf }: { players: PlayerBox[]; nameOf: (id: number | null) => string }) {
+function Leaders({ players, nameOf, opponent = false }: { players: PlayerBox[]; nameOf: (id: number | null) => string; opponent?: boolean }) {
   const cats: { label: string; icon: IconName; value: (p: PlayerBox) => number }[] = [
     { label: 'POINTS', icon: 'flame', value: (p) => p.pts },
     { label: 'REBOUNDS', icon: 'arrow-down-circle', value: (p) => p.oreb + p.dreb },
@@ -326,7 +385,7 @@ function Leaders({ players, nameOf }: { players: PlayerBox[]; nameOf: (id: numbe
           <Reveal key={c.label} index={i} style={styles.leaderWrap}>
             <Card style={styles.leader}>
               <View style={styles.leaderTop}>
-                <Ionicons name={c.icon} size={16} color={palette.accent} />
+                <Ionicons name={c.icon} size={16} color={opponent ? palette.info : palette.accent} />
                 <Text style={styles.leaderLabel}>{c.label}</Text>
               </View>
               <Text style={styles.leaderValue}>{top && v !== 0 ? (c.label === 'PLUS/MINUS' && v > 0 ? `+${v}` : v) : '—'}</Text>
@@ -341,19 +400,102 @@ function Leaders({ players, nameOf }: { players: PlayerBox[]; nameOf: (id: numbe
   );
 }
 
-function PlayRow({ play, nameOf, opponent, me }: { play: PlayLine; nameOf: (id: number | null) => string; opponent: string; me: number | null }) {
+// NBA-style team comparison: each stat side by side with a bar showing who had more.
+function TeamCompare({
+  us,
+  opp,
+  usScore,
+  oppScore,
+  teamName,
+  opponentName,
+  detailed,
+}: {
+  us: TeamBox;
+  opp: TeamBox;
+  usScore: number;
+  oppScore: number;
+  teamName: string;
+  opponentName: string;
+  detailed: boolean;
+}) {
+  const pctNum = (m: number, a: number) => (a === 0 ? 0 : (m / a) * 100);
+  const rows: { label: string; a: string; b: string; av: number; bv: number; lowerIsBetter?: boolean }[] = [
+    { label: 'Points', a: String(usScore), b: String(oppScore), av: usScore, bv: oppScore },
+  ];
+  if (detailed) {
+    rows.push(
+      { label: 'Field goals', a: `${us.fgm}-${us.fga}`, b: `${opp.fgm}-${opp.fga}`, av: us.fgm, bv: opp.fgm },
+      { label: 'Field goal %', a: pct(us.fgm, us.fga), b: pct(opp.fgm, opp.fga), av: pctNum(us.fgm, us.fga), bv: pctNum(opp.fgm, opp.fga) },
+      { label: '3-pointers', a: `${us.tpm}-${us.tpa}`, b: `${opp.tpm}-${opp.tpa}`, av: us.tpm, bv: opp.tpm },
+      { label: '3-point %', a: pct(us.tpm, us.tpa), b: pct(opp.tpm, opp.tpa), av: pctNum(us.tpm, us.tpa), bv: pctNum(opp.tpm, opp.tpa) },
+      { label: 'Free throws', a: `${us.ftm}-${us.fta}`, b: `${opp.ftm}-${opp.fta}`, av: us.ftm, bv: opp.ftm },
+      { label: 'Free throw %', a: pct(us.ftm, us.fta), b: pct(opp.ftm, opp.fta), av: pctNum(us.ftm, us.fta), bv: pctNum(opp.ftm, opp.fta) },
+      { label: 'Rebounds', a: String(us.oreb + us.dreb), b: String(opp.oreb + opp.dreb), av: us.oreb + us.dreb, bv: opp.oreb + opp.dreb },
+      { label: 'Offensive rebounds', a: String(us.oreb), b: String(opp.oreb), av: us.oreb, bv: opp.oreb },
+      { label: 'Defensive rebounds', a: String(us.dreb), b: String(opp.dreb), av: us.dreb, bv: opp.dreb },
+      { label: 'Assists', a: String(us.ast), b: String(opp.ast), av: us.ast, bv: opp.ast },
+      { label: 'Steals', a: String(us.stl), b: String(opp.stl), av: us.stl, bv: opp.stl },
+      { label: 'Blocks', a: String(us.blk), b: String(opp.blk), av: us.blk, bv: opp.blk },
+      { label: 'Turnovers', a: String(us.tov), b: String(opp.tov), av: us.tov, bv: opp.tov, lowerIsBetter: true },
+      { label: 'Fouls', a: String(us.pf), b: String(opp.pf), av: us.pf, bv: opp.pf, lowerIsBetter: true },
+    );
+  }
+  return (
+    <Card style={styles.compare}>
+      <View style={styles.compareHead}>
+        <Text style={[styles.compareTeam, styles.compareUsText]} numberOfLines={1}>
+          {teamName}
+        </Text>
+        <Text style={[styles.compareTeam, styles.compareRight, styles.compareOppText]} numberOfLines={1}>
+          {opponentName}
+        </Text>
+      </View>
+      {rows.map((r, i) => {
+        const total = r.av + r.bv;
+        const share = total === 0 ? 0.5 : r.av / total;
+        const usBetter = r.lowerIsBetter ? r.av < r.bv : r.av > r.bv;
+        const oppBetter = r.lowerIsBetter ? r.bv < r.av : r.bv > r.av;
+        return (
+          <Reveal key={r.label} index={Math.min(i, 10)} style={styles.compareRow}>
+            <View style={styles.compareLine}>
+              <Text style={[styles.compareValue, usBetter && styles.compareWin]}>{r.a}</Text>
+              <Text style={styles.compareLabel}>{r.label}</Text>
+              <Text style={[styles.compareValue, styles.compareRight, oppBetter && styles.compareWinOpp]}>{r.b}</Text>
+            </View>
+            <View style={styles.compareBar}>
+              <View style={[styles.compareUs, { flex: Math.max(share, 0.02) }]} />
+              <View style={[styles.compareOpp, { flex: Math.max(1 - share, 0.02) }]} />
+            </View>
+          </Reveal>
+        );
+      })}
+      {!detailed ? <Text style={styles.muted}>Only {opponentName}’s score was recorded, so there is nothing to compare beyond points.</Text> : null}
+    </Card>
+  );
+}
+
+function PlayRow({
+  play,
+  nameOf,
+  oppNameOf,
+  me,
+}: {
+  play: PlayLine;
+  nameOf: (id: number | null) => string;
+  oppNameOf: (jersey: number | null) => string;
+  me: number | null;
+}) {
   const ours = play.team === 'US';
   const scoring = play.points > 0;
+  const who = ours ? nameOf : oppNameOf;
   let text: string;
   if (play.type === 'SUB') {
-    text = play.otherPlayerId ? `${nameOf(play.playerId)} in for ${nameOf(play.otherPlayerId)}` : `${nameOf(play.playerId)} checks in`;
-  } else if (!ours) {
-    text = `${opponent} ${PLAY_TEXT[play.type] ?? play.type}`;
+    text = play.otherPlayerId !== null ? `${who(play.playerId)} in for ${who(play.otherPlayerId)}` : `${who(play.playerId)} checks in`;
   } else {
-    text = `${nameOf(play.playerId)} ${PLAY_TEXT[play.type] ?? play.type}`;
-    if (play.assistId !== null) text += ` (assist ${nameOf(play.assistId)})`;
+    text = `${who(play.playerId)} ${PLAY_TEXT[play.type] ?? play.type}`;
+    if (play.assistId !== null) text += ` (assist ${who(play.assistId)})`;
   }
-  const involvesMe = me !== null && (play.playerId === me || play.assistId === me || play.otherPlayerId === me);
+  const involvesMe = ours && me !== null && (play.playerId === me || play.assistId === me || play.otherPlayerId === me);
 
   return (
     <View style={[styles.play, involvesMe && styles.mine]}>
@@ -363,7 +505,7 @@ function PlayRow({ play, nameOf, opponent, me }: { play: PlayLine; nameOf: (id: 
       <Ionicons
         name={PLAY_ICON[play.type] ?? 'ellipse'}
         size={16}
-        color={scoring ? (ours ? palette.success : palette.muted) : play.type === 'SUB' ? palette.info : palette.faint}
+        color={scoring ? (ours ? palette.success : palette.info) : play.type === 'SUB' ? palette.violet : palette.faint}
       />
       <Text style={[styles.playText, scoring && ours && styles.playStrong]} numberOfLines={2}>
         {text}
@@ -433,6 +575,24 @@ const styles = StyleSheet.create({
   shootLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
 
   leaders: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  leadersHead: { color: palette.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4, marginTop: 4 },
+  leadersHeadOpp: { color: palette.info },
+  jerseyOpp: { color: palette.info },
+  compare: { gap: 12 },
+  compareHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  compareTeam: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
+  compareUsText: { color: palette.accent },
+  compareOppText: { color: palette.info },
+  compareRight: { textAlign: 'right' },
+  compareRow: { gap: 6 },
+  compareLine: { flexDirection: 'row', alignItems: 'center' },
+  compareValue: { width: 70, color: palette.muted, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  compareWin: { color: palette.accent, fontWeight: '900' },
+  compareWinOpp: { color: palette.info, fontWeight: '900' },
+  compareLabel: { flex: 1, color: palette.text, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  compareBar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2 },
+  compareUs: { backgroundColor: palette.accent, borderRadius: 3 },
+  compareOpp: { backgroundColor: palette.info, borderRadius: 3 },
   leaderWrap: { width: '48%', flexGrow: 1 },
   leader: { gap: 4 },
   leaderTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },

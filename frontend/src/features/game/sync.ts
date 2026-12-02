@@ -1,4 +1,6 @@
-import { uploadEventsOnServer } from '@/lib/api';
+import { saveOpponentLineupOnServer, uploadEventsOnServer } from '@/lib/api';
+
+import { opponentEntries } from './gameReducer';
 
 import { clearGame, listSavedGames, saveGame } from './storage';
 import type { SyncEvent } from './types';
@@ -35,7 +37,13 @@ export async function syncSavedGames(userId: number): Promise<void> {
         if (openGames.has(state.fixtureId)) break; // reopened meanwhile: let the screen take over
         await saveGame(state);
       }
-      if (state.ended && state.outbox.length === 0 && !openGames.has(state.fixtureId)) await clearGame(state.fixtureId);
+      if ((state.oppVersion ?? 0) > (state.oppSavedVersion ?? 0) && !openGames.has(state.fixtureId)) {
+        await saveOpponentLineupOnServer(state.fixtureId, userId, opponentEntries(state));
+        state = { ...state, oppSavedVersion: state.oppVersion };
+        await saveGame(state);
+      }
+      const oppBehind = (state.oppVersion ?? 0) > (state.oppSavedVersion ?? 0);
+      if (state.ended && state.outbox.length === 0 && !oppBehind && !openGames.has(state.fixtureId)) await clearGame(state.fixtureId);
     } catch {
       // Offline or server down: try again on the next round.
     }

@@ -339,6 +339,24 @@ export function saveLineupOnServer(fixtureId: number, userId: number, players: L
   return apiPut<LineupPlayer[]>(`/api/fixtures/${fixtureId}/lineup`, { userId, players });
 }
 
+// ---------- Opponent line-ups ----------
+
+// Opponent players are known by jersey number; the name is optional.
+export type OpponentEntry = { jersey: number; name: string | null; starter: boolean };
+
+export type OpponentLineup = {
+  players: OpponentEntry[];
+  remembered: { jersey: number; name: string | null }[]; // seen in earlier games against this opponent
+};
+
+export function getOpponentLineupOnServer(fixtureId: number, userId: number) {
+  return apiGet<OpponentLineup>(`/api/fixtures/${fixtureId}/opponent-lineup?userId=${userId}`);
+}
+
+export function saveOpponentLineupOnServer(fixtureId: number, userId: number, players: OpponentEntry[]) {
+  return apiPut<OpponentLineup>(`/api/fixtures/${fixtureId}/opponent-lineup`, { userId, players });
+}
+
 // ---------- Live game events ----------
 
 export type UploadResult = {

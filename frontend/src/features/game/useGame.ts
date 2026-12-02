@@ -1,7 +1,9 @@
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { createGame, gameReducer, resumeGame } from './gameReducer';
+import { saveOpponentLineupOnServer } from '@/lib/api';
+
+import { createGame, gameReducer, opponentEntries, resumeGame } from './gameReducer';
 import { clearGame, saveGame } from './storage';
 import { openGames, uploadBatch, type SyncStatus } from './sync';
 import type { GameAction, GameState, Player, StatKind, Team } from './types';
@@ -13,15 +15,17 @@ type Options = {
   fixtureId: number;
   roster: Player[];
   starters: string[];
+  oppRoster: Player[];
+  oppStarters: string[];
   saved: GameState | null; // a game reopened from the phone's storage
   userId: number;
 };
 
 // Holds the live game. Every action is saved on the phone straight away and uploaded in the background,
 // so recording works the same with or without a connection.
-export function useGame({ fixtureId, roster, starters, saved, userId }: Options) {
+export function useGame({ fixtureId, roster, starters, oppRoster, oppStarters, saved, userId }: Options) {
   const [state, setState] = useState<GameState>(() =>
-    saved ? resumeGame(saved, randomUUID) : createGame(fixtureId, roster, starters, randomUUID),
+    saved ? resumeGame(saved, randomUUID) : createGame({ fixtureId, roster, starters, oppRoster, oppStarters }, randomUUID),
   );
   const [online, setOnline] = useState<boolean | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -87,12 +91,35 @@ export function useGame({ fixtureId, roster, starters, saved, userId }: Options)
     return () => clearInterval(id);
   }, [fixtureId, userId, dispatch]);
 
+  // Opponent players added during the game: send the updated list until the server has it.
+  const oppBehind = state.oppVersion > state.oppSavedVersion;
+  useEffect(() => {
+    if (!oppBehind) return;
+    let cancelled = false;
+    const run = async () => {
+      const s = latest.current;
+      if (s.oppVersion <= s.oppSavedVersion) return;
+      try {
+        await saveOpponentLineupOnServer(fixtureId, userId, opponentEntries(s));
+        if (!cancelled) dispatch({ type: 'OPP_SAVED', version: s.oppVersion });
+      } catch {
+        // Offline: try again on the next round.
+      }
+    };
+    run();
+    const id = setInterval(run, SYNC_EVERY_MS * 2);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [oppBehind, state.oppVersion, fixtureId, userId, dispatch]);
+
   // A finished game that has fully synced no longer needs to be kept on the phone.
   useEffect(() => {
-    if (state.ended && state.outbox.length === 0) clearGame(fixtureId);
-  }, [state.ended, state.outbox.length, fixtureId]);
+    if (state.ended && state.outbox.length === 0 && !oppBehind) clearGame(fixtureId);
+  }, [state.ended, state.outbox.length, oppBehind, fixtureId]);
 
-  const pending = state.outbox.length;
+  const pending = state.outbox.length + (oppBehind ? 1 : 0);
   const status: SyncStatus = pending === 0 ? 'synced' : syncing ? 'syncing' : online === false ? 'offline' : 'waiting';
 
   const actions = useMemo(
@@ -105,6 +132,7 @@ export function useGame({ fixtureId, roster, starters, saved, userId }: Options)
       assignAssist: (playerId: string) => dispatch({ type: 'ASSIGN_ASSIST', playerId, id: randomUUID(), nowMs: Date.now() }),
       skipAssist: () => dispatch({ type: 'SKIP_ASSIST' }),
       undo: () => dispatch({ type: 'UNDO', id: randomUUID(), nowMs: Date.now() }),
+      addOpponent: (jersey: number, name: string) => dispatch({ type: 'ADD_OPP_PLAYER', jersey, name }),
       endGame: () => dispatch({ type: 'END', id: randomUUID(), stopId: randomUUID(), nowMs: Date.now() }),
     }),
     [dispatch],

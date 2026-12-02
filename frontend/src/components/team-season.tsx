@@ -104,7 +104,7 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
         <HeroCard>
           <View style={styles.heroTop}>
             <View>
-              <Text style={styles.heroLabel}>{summary.draws > 0 ? 'RECORD · W–L–D' : 'RECORD'}</Text>
+              <Text style={styles.heroLabel}>{summary.draws > 0 ? 'RECORD Â· Wâ€“Lâ€“D' : 'RECORD'}</Text>
               <Text style={styles.heroValue}>
                 {summary.wins}â€“{summary.losses}
               </Text>
@@ -147,6 +147,18 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
           <Meter label="Free throws" value={pctValue(t.ftm, t.fta)} sub={`${avg(t.ftm, n)}/${avg(t.fta, n)} a game`} />
         </Card>
       </Reveal>
+      {summary.oppTrackedGames > 0 ? (
+        <Reveal index={5}>
+          <Card style={styles.meters}>
+            <Text style={styles.oppHead}>OPPONENTS AGAINST US Â· {summary.oppTrackedGames} GAME{summary.oppTrackedGames === 1 ? '' : 'S'}</Text>
+            <Meter label="Their field goals" value={pctValue(summary.oppTotals.fgm, summary.oppTotals.fga)} sub={`${summary.oppTotals.fgm}/${summary.oppTotals.fga}`} />
+            <Meter label="Their three-pointers" value={pctValue(summary.oppTotals.tpm, summary.oppTotals.tpa)} sub={`${summary.oppTotals.tpm}/${summary.oppTotals.tpa}`} />
+            <Text style={styles.oppNote}>
+              They averaged {avg(rebounds(summary.oppTotals), summary.oppTrackedGames)} rebounds and {avg(summary.oppTotals.tov, summary.oppTrackedGames)} turnovers.
+            </Text>
+          </Card>
+        </Reveal>
+      ) : null}
       <Reveal index={5} style={styles.row}>
         <StatTile label="REB" value={avg(rebounds(t), n)} sub={`${avg(t.oreb, n)} off`} />
         <StatTile label="AST" value={avg(t.ast, n)} />
@@ -297,6 +309,8 @@ const styles = StyleSheet.create({
   miniValue: { color: palette.text, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   miniLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   meters: { gap: 18 },
+  oppHead: { color: palette.info, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
+  oppNote: { color: palette.muted, fontSize: 13 },
   hint: { color: palette.faint, fontSize: 12, marginTop: -4 },
 
   leaders: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
