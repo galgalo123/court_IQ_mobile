@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   type PressableProps,
   ScrollView,
@@ -225,6 +226,9 @@ export function HeroCard({
 
 // ---------- Screen shell ----------
 
+// On the web the tab bar floats over the top of the page, so content starts below it.
+const WEB_TABS_GAP = Platform.OS === 'web' ? { paddingTop: 84 } : null;
+
 // Every tab screen: safe area, a warm glow at the top, an animated header and scrolling content.
 export function Screen({
   kicker,
@@ -260,12 +264,12 @@ export function Screen({
       <LinearGradient colors={glow} style={styles.glow} pointerEvents="none" />
       <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
         {scroll ? (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={[styles.content, WEB_TABS_GAP]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {header}
             {children}
           </ScrollView>
         ) : (
-          <View style={[styles.content, styles.flex]}>
+          <View style={[styles.content, WEB_TABS_GAP, styles.flex]}>
             {header}
             {children}
           </View>

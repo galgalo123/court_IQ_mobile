@@ -79,7 +79,7 @@ export default function GameScreen() {
   // Opponents are keyed by jersey number; plays the manager couldn't attribute go to "Unknown".
   const oppPeople = useMemo(() => {
     const map = new Map<number, Person>(opponents.map((o) => [o.jersey, { jersey: o.jersey, name: o.name ?? `Player #${o.jersey}` }] as const));
-    map.set(UNKNOWN, { jersey: '', name: 'Unknown players' });
+    map.set(UNKNOWN, { jersey: '?', name: 'Unidentified' });
     return map;
   }, [opponents]);
   const myRosterId = lineup.find((l) => l.userId === user?.serverId)?.rosterPlayerId ?? null;
@@ -336,8 +336,9 @@ function BoxTable({
             {box.map((p) => (
               <View key={p.playerId} style={[styles.dataRow, p.playerId === me && styles.mine]}>
                 {COLUMNS.map((c) => (
-                  <Text key={c.key} style={[styles.td, { width: c.width }, c.key === 'pts' && styles.pts]}>
-                    {c.value(p)}
+                  <Text key={c.key} style={[styles.td, { width: c.width }, c.key === 'pts' && (opponent ? styles.ptsOpp : styles.pts)]}>
+                    {/* Unattributed opponent plays have no minutes or plus/minus of their own. */}
+                    {p.playerId === UNKNOWN && (c.key === 'min' || c.key === 'pm' || c.key === 'ts') ? '—' : c.value(p)}
                   </Text>
                 ))}
               </View>
@@ -578,6 +579,7 @@ const styles = StyleSheet.create({
   leadersHead: { color: palette.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4, marginTop: 4 },
   leadersHeadOpp: { color: palette.info },
   jerseyOpp: { color: palette.info },
+  ptsOpp: { color: palette.info, fontWeight: '900' },
   compare: { gap: 12 },
   compareHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   compareTeam: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
