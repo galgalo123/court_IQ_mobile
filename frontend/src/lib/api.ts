@@ -328,3 +328,43 @@ export function getLineupOnServer(fixtureId: number, userId: number) {
 export function saveLineupOnServer(fixtureId: number, userId: number, players: LineupEntry[]) {
   return apiPut<LineupPlayer[]>(`/api/fixtures/${fixtureId}/lineup`, { userId, players });
 }
+
+// ---------- Live game events ----------
+
+export type UploadResult = {
+  accepted: string[];
+  rejected: { clientId: string | null; reason: string }[];
+  teamScore: number;
+  opponentScore: number;
+  status: FixtureStatus;
+};
+
+// Sends recorded events. Events the server already has are accepted again without being stored twice.
+export function uploadEventsOnServer(fixtureId: number, userId: number, events: import('@/features/game/types').SyncEvent[]) {
+  return apiPost<UploadResult>(`/api/fixtures/${fixtureId}/events`, { userId, events });
+}
+
+export type ServerGameEvent = {
+  clientId: string;
+  seq: number;
+  type: string;
+  team: 'US' | 'OPP';
+  playerId: number | null;
+  otherPlayerId: number | null;
+  refClientId: string | null;
+  period: number;
+  clockSeconds: number;
+  recordedAt: string | null;
+};
+
+export type GameLog = {
+  fixtureId: number;
+  status: FixtureStatus;
+  teamScore: number;
+  opponentScore: number;
+  events: ServerGameEvent[];
+};
+
+export function getGameLogOnServer(fixtureId: number, userId: number) {
+  return apiGet<GameLog>(`/api/fixtures/${fixtureId}/events?userId=${userId}`);
+}

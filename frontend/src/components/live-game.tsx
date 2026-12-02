@@ -1,13 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, SlideOutDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Ionicons, PressableScale, PulseDot, type IconName } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
 import { playerLine, teamPoints } from '@/features/game/stats';
-import type { Player, StatKind } from '@/features/game/types';
+import type { SyncStatus } from '@/features/game/sync';
+import type { GameState, Player, StatKind } from '@/features/game/types';
 import { useGame } from '@/features/game/useGame';
 import { haptics } from '@/lib/haptics';
 
@@ -66,21 +67,75 @@ function abbreviation(name: string) {
 }
 
 // The live game: scoreboard, players on court, stat pad, bench and play-by-play.
+const SYNC_LABEL: Record<SyncStatus, { text: string; icon: IconName; color: string }> = {
+  synced: { text: 'Synced', icon: 'cloud-done', color: palette.success },
+  syncing: { text: 'Syncing', icon: 'cloud-upload', color: palette.info },
+  waiting: { text: 'Waiting', icon: 'cloud-upload-outline', color: palette.warning },
+  offline: { text: 'Offline · saved on phone', icon: 'cloud-offline', color: palette.warning },
+};
+
+// Shows whether everything recorded has reached the server.
+function SyncBadge({ status, pending }: { status: SyncStatus; pending: number }) {
+  const s = SYNC_LABEL[status];
+  return (
+    <View style={[styles.sync, { borderColor: s.color }]} accessibilityLabel={`Sync status: ${s.text}`}>
+      <Ionicons name={s.icon} size={13} color={s.color} />
+      <Text style={[styles.syncText, { color: s.color }]}>
+        {s.text}
+        {pending > 0 ? ` · ${pending}` : ''}
+      </Text>
+    </View>
+  );
+}
+
+function confirm(title: string, message: string, action: string, onYes: () => void) {
+  if (Platform.OS === 'web') {
+    if (globalThis.confirm?.(`${title}
+
+${message}`) ?? true) onYes();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: action, style: 'destructive', onPress: onYes },
+  ]);
+}
+
+// The live game: scoreboard, players on court, stat pad, bench and play-by-play. Everything is saved on
+// the phone as it happens and uploaded whenever there is a connection.
 export function LiveGame({
+  fixtureId,
+  userId,
+  saved,
   roster,
   starters,
   opponent,
   teamName,
   onExit,
 }: {
+  fixtureId: number;
+  userId: number;
+  saved: GameState | null;
   roster: Player[];
   starters: string[];
   opponent: string;
   teamName: string;
   onExit: () => void;
 }) {
-  const { state, actions } = useGame(roster, starters);
+  const { state, actions, sync } = useGame({ fixtureId, roster, starters, saved, userId });
   const opponentName = opponent;
+
+  function endGame() {
+    confirm(
+      'End the game?',
+      `Final score ${teamPoints(state.events, 'us')}–${teamPoints(state.events, 'opp')}. You can't record more after ending.`,
+      'End game',
+      () => {
+        haptics.success();
+        actions.endGame();
+      },
+    );
+  }
 
   const onCourt = state.roster.filter((p) => state.onCourt.includes(p.id));
   const bench = state.roster.filter((p) => !state.onCourt.includes(p.id));
@@ -125,9 +180,10 @@ export function LiveGame({
                   {state.running ? <PulseDot /> : <Ionicons name="pause" size={10} color={palette.muted} />}
                   <Text style={[styles.liveText, !state.running && styles.pausedText]}>{state.running ? 'LIVE' : 'PAUSED'}</Text>
                 </View>
-                <PressableScale haptic="tap" onPress={onExit} style={styles.exit} accessibilityLabel="Leave live game">
-                  <Ionicons name="close" size={16} color={palette.muted} />
-                  <Text style={styles.exitText}>Exit</Text>
+                <SyncBadge status={sync.status} pending={sync.pending} />
+                <PressableScale haptic="tap" onPress={onExit} style={styles.exit} accessibilityLabel="Leave live game; it stays saved">
+                  <Ionicons name="chevron-back" size={16} color={palette.muted} />
+                  <Text style={styles.exitText}>Games</Text>
                 </PressableScale>
               </View>
 
@@ -313,6 +369,12 @@ export function LiveGame({
               </Animated.View>
             );
           })}
+          {!state.ended ? (
+            <PressableScale haptic="warning" onPress={endGame} style={styles.endBtn}>
+              <Ionicons name="flag" size={18} color={palette.error} />
+              <Text style={styles.endText}>End game</Text>
+            </PressableScale>
+          ) : null}
           <View style={styles.bottomPad} />
         </ScrollView>
       </SafeAreaView>
@@ -342,6 +404,28 @@ export function LiveGame({
               <Text style={styles.noAssistText}>No assist</Text>
             </PressableScale>
           </Animated.View>
+        </Animated.View>
+      ) : null}
+
+      {/* Final score once the game has ended */}
+      {state.ended ? (
+        <Animated.View entering={FadeIn.duration(250)} style={styles.final}>
+          <Text style={styles.finalKicker}>FINAL</Text>
+          <Animated.Text entering={ZoomIn.springify().damping(12)} style={styles.finalScore}>
+            {ourPoints}–{theirPoints}
+          </Animated.Text>
+          <Text style={styles.finalTeams}>
+            {teamName} vs {opponentName}
+          </Text>
+          <SyncBadge status={sync.status} pending={sync.pending} />
+          <Text style={styles.finalNote}>
+            {sync.pending === 0
+              ? 'Every stat is saved on the server. The result is on the Fixtures tab.'
+              : 'Saved on this phone. It uploads automatically as soon as there is a connection, even if you leave this screen.'}
+          </Text>
+          <PressableScale haptic="tap" onPress={onExit} style={styles.doneBtn}>
+            <Text style={styles.doneText}>Done</Text>
+          </PressableScale>
         </Animated.View>
       ) : null}
     </View>
@@ -408,6 +492,17 @@ const styles = StyleSheet.create({
   liveTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   exit: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
   exitText: { color: palette.muted, fontSize: 12, fontWeight: '700' },
+  sync: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, height: 26 },
+  syncText: { fontSize: 11, fontWeight: '800' },
+  endBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, borderWidth: 1, borderColor: palette.error, backgroundColor: palette.errorSoft, marginTop: 8 },
+  endText: { color: palette.error, fontSize: 15, fontWeight: '800' },
+  final: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(5,6,10,0.92)', alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
+  finalKicker: { color: palette.accent, fontSize: 13, fontWeight: '900', letterSpacing: 2 },
+  finalScore: { color: palette.text, fontSize: 64, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  finalTeams: { color: palette.muted, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  finalNote: { color: palette.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  doneBtn: { height: 52, borderRadius: 16, paddingHorizontal: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.accent, marginTop: 6 },
+  doneText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   liveText: { color: palette.error, fontSize: 12, fontWeight: '900', letterSpacing: 1.5 },
   pausedText: { color: palette.muted },
   scoreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

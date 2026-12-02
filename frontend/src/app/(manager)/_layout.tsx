@@ -1,6 +1,10 @@
 import { AppTabs } from '@/components/app-tabs';
+import { useBackgroundSync } from '@/lib/use-background-sync';
 
 export default function TabLayout() {
+  // The manager records games, so their phone keeps uploading any saved game in the background.
+  useBackgroundSync();
+
   return (
     <AppTabs
       tabs={[
