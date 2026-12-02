@@ -37,6 +37,21 @@ export function matchup(f: Fixture): string {
   return `${f.homeAway === 'AWAY' ? 'at' : 'vs'} ${f.opponent}`;
 }
 
+// "Good morning" / "Good afternoon" / "Good evening" by the phone's clock.
+export function greeting(date = new Date()): string {
+  const h = date.getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+// Wins, losses and average points from finished games.
+export function seasonRecord(fixtures: Fixture[]) {
+  const finals = fixtures.filter((f) => f.status === 'FINAL' && f.teamScore !== null && f.opponentScore !== null);
+  const wins = finals.filter((f) => f.teamScore! > f.opponentScore!).length;
+  const losses = finals.filter((f) => f.teamScore! < f.opponentScore!).length;
+  const avgFor = finals.length ? finals.reduce((sum, f) => sum + f.teamScore!, 0) / finals.length : null;
+  return { wins, losses, played: finals.length, avgFor };
+}
+
 // Live games first, then upcoming by date. Finished and called-off games go to results, newest first.
 export function splitFixtures(fixtures: Fixture[]) {
   const upcoming = fixtures

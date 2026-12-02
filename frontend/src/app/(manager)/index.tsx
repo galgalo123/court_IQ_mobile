@@ -1,67 +1,119 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { FixtureCard } from '@/components/fixture-list';
+import {
+  Avatar,
+  EmptyState,
+  GradientButton,
+  IconBubble,
+  PressableScale,
+  Reveal,
+  Screen,
+  SectionTitle,
+  StatTile,
+  type IconName,
+  type Tone,
+} from '@/components/kit';
+import { NextGameHero } from '@/components/next-game-hero';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
-import { splitFixtures } from '@/features/fixtures';
+import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
+
+const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/live' | '/players' }[] = [
+  { icon: 'add-circle', label: 'Add game', tone: 'accent', href: '/games' },
+  { icon: 'radio-button-on', label: 'Go live', tone: 'error', href: '/live' },
+  { icon: 'key', label: 'Team code', tone: 'violet', href: '/players' },
+  { icon: 'people', label: 'Roster', tone: 'info', href: '/players' },
+];
 
 export default function ManagerHome() {
   const { user } = useAuth();
   const { fixtures } = useFixtures();
-  const team = user?.team;
-  const firstName = user?.name.split(' ')[0] ?? 'there';
+  if (!user) return null;
+
+  const team = user.team;
+  const firstName = user.name.split(' ')[0];
   const { upcoming, results } = splitFixtures(fixtures ?? []);
   const next = upcoming[0];
-  const last = results[0];
+  const record = seasonRecord(fixtures ?? []);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>{team?.name.toUpperCase() ?? 'TEAM MANAGER'}</Text>
-        <Text style={styles.title}>Hi, {firstName}.</Text>
-        <Text style={styles.muted}>{leagueNames(team?.leagueIds)}</Text>
-
-        <Text style={styles.label}>NEXT GAME</Text>
+    <Screen
+      kicker={team.name.toUpperCase()}
+      title={`${greeting()}, ${firstName}`}
+      subtitle={leagueNames(team.leagueIds)}
+      right={<Avatar name={user.name} size={48} ring />}
+    >
+      <Reveal index={0}>
         {next ? (
-          <>
-            <FixtureCard fixture={next} />
-            <Pressable style={styles.primary} onPress={() => router.push('/live')}>
-              <Text style={styles.primaryText}>Start live stats</Text>
-            </Pressable>
-          </>
+          <NextGameHero
+            fixture={next}
+            teamName={team.name}
+            action={<GradientButton label="Start live stats" icon="radio-button-on" onPress={() => router.push('/live')} />}
+          />
         ) : (
-          <View style={styles.card}>
-            <Text style={styles.body}>No games scheduled.</Text>
-            <Pressable style={styles.primary} onPress={() => router.push('/games')}>
-              <Text style={styles.primaryText}>Add a game</Text>
-            </Pressable>
-          </View>
+          <EmptyState
+            icon="calendar"
+            title="No games scheduled"
+            body="Add your next fixture and it shows up here with a countdown to tip-off."
+            action={<GradientButton label="Add a game" icon="add" size="md" onPress={() => router.push('/games')} />}
+          />
         )}
+      </Reveal>
 
-        {last ? (
-          <>
-            <Text style={styles.label}>LAST RESULT</Text>
-            <FixtureCard fixture={last} />
-          </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+      <Reveal index={1} style={styles.row}>
+        <StatTile label="RECORD" value={`${record.wins}-${record.losses}`} tone="accent" />
+        <StatTile label="PLAYED" value={String(record.played)} />
+        <StatTile label="AVG PTS" value={record.avgFor === null ? '—' : record.avgFor.toFixed(0)} />
+      </Reveal>
+
+      <Reveal index={2}>
+        <SectionTitle title="Quick actions" />
+      </Reveal>
+      <Reveal index={3} style={styles.actions}>
+        {ACTIONS.map((a) => (
+          <PressableScale key={a.label} onPress={() => router.push(a.href)} style={styles.action}>
+            <IconBubble icon={a.icon} tone={a.tone} size={46} />
+            <Text style={styles.actionText}>{a.label}</Text>
+          </PressableScale>
+        ))}
+      </Reveal>
+
+      {results[0] ? (
+        <>
+          <Reveal index={4}>
+            <SectionTitle title="Last result" action="All games" onAction={() => router.push('/games')} />
+          </Reveal>
+          <Reveal index={5}>
+            <FixtureCard fixture={results[0]} />
+          </Reveal>
+        </>
+      ) : null}
+
+      {upcoming.length > 1 ? (
+        <>
+          <Reveal index={6}>
+            <SectionTitle title="Coming up" action="Schedule" onAction={() => router.push('/games')} />
+          </Reveal>
+          {upcoming.slice(1, 3).map((f, i) => (
+            <Reveal key={f.id} index={7 + i}>
+              <FixtureCard fixture={f} />
+            </Reveal>
+          ))}
+        </>
+      ) : null}
+      <View style={styles.bottom} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 10 },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  label: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: 18 },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 18, gap: 8 },
-  body: { color: palette.text, fontSize: 15 },
-  muted: { color: palette.muted, fontSize: 14 },
-  primary: { backgroundColor: palette.text, borderRadius: 12, height: 52, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
-  primaryText: { color: palette.inverse, fontSize: 16, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: 10 },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1, alignItems: 'center', gap: 8, backgroundColor: palette.surface, borderRadius: 20, borderWidth: 1, borderColor: palette.border, paddingVertical: 14 },
+  actionText: { color: palette.text, fontSize: 12, fontWeight: '700' },
+  bottom: { height: 8 },
 });

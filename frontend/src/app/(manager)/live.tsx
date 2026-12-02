@@ -1,26 +1,34 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, SlideOutDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { palette } from '@/constants/palette';
+import { Badge, Ionicons, PressableScale, PulseDot, type IconName } from '@/components/kit';
+import { gradients, palette } from '@/constants/palette';
+import { useAuth } from '@/contexts/auth-context';
 import { DEMO_OPPONENT, DEMO_ROSTER, DEMO_STARTERS } from '@/features/game/demo';
 import { playerLine, teamPoints } from '@/features/game/stats';
-import { useGame } from '@/features/game/useGame';
 import type { Player, StatKind } from '@/features/game/types';
+import { useGame } from '@/features/game/useGame';
+import { haptics } from '@/lib/haptics';
 
-const COURT_ACTIONS: { kind: StatKind; label: string }[] = [
-  { kind: 'FG2_MADE', label: '2PT MADE' },
-  { kind: 'FG2_MISS', label: '2PT MISS' },
-  { kind: 'FG3_MADE', label: '3PT MADE' },
-  { kind: 'FG3_MISS', label: '3PT MISS' },
-  { kind: 'FT_MADE', label: 'FT MADE' },
-  { kind: 'FT_MISS', label: 'FT MISS' },
-  { kind: 'OREB', label: 'OFF REB' },
-  { kind: 'DREB', label: 'DEF REB' },
-  { kind: 'STL', label: 'STEAL' },
-  { kind: 'BLK', label: 'BLOCK' },
-  { kind: 'TO', label: 'TURNOVER' },
-  { kind: 'FOUL', label: 'FOUL' },
+type Action = { kind: StatKind; label: string; icon?: IconName };
+
+// Scoring actions in made/missed pairs, so the made button always sits on the left.
+const SHOTS: [Action, Action][] = [
+  [{ kind: 'FG2_MADE', label: '2PT' }, { kind: 'FG2_MISS', label: '2PT' }],
+  [{ kind: 'FG3_MADE', label: '3PT' }, { kind: 'FG3_MISS', label: '3PT' }],
+  [{ kind: 'FT_MADE', label: 'FT' }, { kind: 'FT_MISS', label: 'FT' }],
+];
+
+const OTHER: Action[] = [
+  { kind: 'OREB', label: 'OFF REB', icon: 'arrow-up-circle' },
+  { kind: 'DREB', label: 'DEF REB', icon: 'arrow-down-circle' },
+  { kind: 'STL', label: 'STEAL', icon: 'hand-left' },
+  { kind: 'BLK', label: 'BLOCK', icon: 'hand-right' },
+  { kind: 'TO', label: 'TURNOVER', icon: 'swap-horizontal' },
+  { kind: 'FOUL', label: 'FOUL', icon: 'flag' },
 ];
 
 const EVENT_TEXT: Record<StatKind, string> = {
@@ -28,8 +36,8 @@ const EVENT_TEXT: Record<StatKind, string> = {
   FG2_MISS: '2PT missed',
   FG3_MADE: '3PT made',
   FG3_MISS: '3PT missed',
-  FT_MADE: 'FT made',
-  FT_MISS: 'FT missed',
+  FT_MADE: 'Free throw made',
+  FT_MISS: 'Free throw missed',
   OREB: 'Offensive rebound',
   DREB: 'Defensive rebound',
   STL: 'Steal',
@@ -38,14 +46,27 @@ const EVENT_TEXT: Record<StatKind, string> = {
   FOUL: 'Foul',
 };
 
+const MADE: StatKind[] = ['FG2_MADE', 'FG3_MADE', 'FT_MADE'];
+
 function formatClock(seconds: number) {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+function shortName(name: string) {
+  const [first, ...rest] = name.split(' ');
+  return rest.length ? `${first[0]}. ${rest.join(' ')}` : first;
+}
+
+function abbreviation(name: string) {
+  return name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || 'HOME';
+}
+
 export default function LiveScreen() {
+  const { user } = useAuth();
   const { state, actions } = useGame(DEMO_ROSTER, DEMO_STARTERS);
+  const teamName = user?.team.name ?? 'Home';
 
   const onCourt = state.roster.filter((p) => state.onCourt.includes(p.id));
   const bench = state.roster.filter((p) => !state.onCourt.includes(p.id));
@@ -53,211 +74,410 @@ export default function LiveScreen() {
   const selectedOnCourt = selected !== null && onCourt.some((p) => p.id === selected.id);
   const pending = state.pendingAssistEventId !== null;
 
-  const names = useMemo(() => new Map(state.roster.map((p) => [p.id, p.name] as const)), [state.roster]);
+  const names = useMemo(() => new Map(state.roster.map((p) => [p.id, p] as const)), [state.roster]);
   const ourPoints = teamPoints(state.events, 'us');
   const theirPoints = teamPoints(state.events, 'opp');
-  const recent = [...state.events].reverse().slice(0, 6);
-  const line = selected ? playerLine(state.events, selected.id, state.minutesSeconds) : null;
+  const recent = [...state.events].reverse().slice(0, 8);
   const assistOptions = onCourt.filter((p) => p.id !== selected?.id);
 
-  const subHint = selectedOnCourt
-    ? `tap to sub in for #${selected?.jersey}`
-    : onCourt.length < 5
-      ? 'tap to bring in'
-      : 'select a player on court to sub out';
+  function record(kind: StatKind, team: 'us' | 'opp') {
+    if (MADE.includes(kind)) haptics.success();
+    else haptics.press();
+    actions.record(kind, team);
+  }
 
   function handleBench(p: Player) {
+    haptics.heavy();
     if (selectedOnCourt && selected) actions.sub(p.id, selected.id);
     else if (onCourt.length < 5) actions.sub(p.id, null);
   }
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.scoreCard}>
-          <View style={styles.liveRow}>
-            <Text style={styles.live}>● LIVE</Text>
-            <Text style={styles.muted}>Period {state.period}</Text>
-          </View>
-          <View style={styles.scoreRow}>
-            <View>
-              <Text style={styles.teamLabel}>COURTIQ</Text>
-              <Text style={styles.score}>{ourPoints}</Text>
-            </View>
-            <Text style={styles.clock}>{formatClock(state.clockSeconds)}</Text>
-            <View style={styles.alignRight}>
-              <Text style={styles.teamLabel}>{DEMO_OPPONENT.toUpperCase()}</Text>
-              <Text style={styles.score}>{theirPoints}</Text>
-            </View>
-          </View>
-          <View style={styles.controlRow}>
-            {[1, 2, 3, 4].map((p) => (
-              <Pressable
-                key={p}
-                disabled={state.running}
-                onPress={() => actions.setPeriod(p)}
-                style={[styles.periodBtn, state.period === p && styles.periodOn, state.running && styles.disabled]}
-              >
-                <Text style={[styles.periodText, state.period === p && styles.periodTextOn]}>Q{p}</Text>
-              </Pressable>
-            ))}
-            <Pressable onPress={actions.toggleClock} style={[styles.clockBtn, state.running ? styles.clockPause : styles.clockStart]}>
-              <Text style={[styles.clockBtnText, !state.running && styles.clockStartText]}>
-                {state.running ? 'Pause' : 'Start clock'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+  const benchHint = selectedOnCourt
+    ? `Tap a bench player to sub in for #${selected?.jersey}`
+    : onCourt.length < 5
+      ? 'Tap a player to bring them on'
+      : 'Select a player on court, then tap who comes in';
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>{DEMO_OPPONENT.toUpperCase()} · SCORING</Text>
+  return (
+    <View style={styles.screen}>
+      <LinearGradient colors={gradients.court} style={styles.glow} pointerEvents="none" />
+      <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Scoreboard */}
+          <Animated.View entering={FadeInDown.duration(400)}>
+            <LinearGradient colors={['#1F1410', '#13151D']} style={styles.board}>
+              <View style={styles.boardTop}>
+                <View style={styles.liveTag}>
+                  {state.running ? <PulseDot /> : <Ionicons name="pause" size={10} color={palette.muted} />}
+                  <Text style={[styles.liveText, !state.running && styles.pausedText]}>{state.running ? 'LIVE' : 'PAUSED'}</Text>
+                </View>
+                <Badge label="DEMO ROSTER" tone="warning" icon="flask" />
+              </View>
+
+              <View style={styles.scoreRow}>
+                <View style={styles.teamCol}>
+                  <Text style={styles.teamAbbr}>{abbreviation(teamName)}</Text>
+                  <Animated.Text key={`us-${ourPoints}`} entering={ZoomIn.springify().damping(10)} style={styles.score}>
+                    {ourPoints}
+                  </Animated.Text>
+                </View>
+
+                <View style={styles.clockCol}>
+                  <Text style={styles.period}>Q{state.period}</Text>
+                  <Text style={[styles.clock, state.clockSeconds <= 60 && styles.clockLow]}>{formatClock(state.clockSeconds)}</Text>
+                </View>
+
+                <View style={[styles.teamCol, styles.right]}>
+                  <Text style={styles.teamAbbr}>{abbreviation(DEMO_OPPONENT)}</Text>
+                  <Animated.Text key={`opp-${theirPoints}`} entering={ZoomIn.springify().damping(10)} style={[styles.score, styles.scoreOpp]}>
+                    {theirPoints}
+                  </Animated.Text>
+                </View>
+              </View>
+
+              <View style={styles.controls}>
+                <View style={styles.periods}>
+                  {[1, 2, 3, 4, 5].map((p) => (
+                    <PressableScale
+                      key={p}
+                      haptic="select"
+                      disabled={state.running}
+                      onPress={() => actions.setPeriod(p)}
+                      style={[styles.periodBtn, state.period === p && styles.periodOn]}
+                    >
+                      <Text style={[styles.periodText, state.period === p && styles.periodTextOn]}>{p === 5 ? 'OT' : `Q${p}`}</Text>
+                    </PressableScale>
+                  ))}
+                </View>
+                <PressableScale haptic="heavy" onPress={actions.toggleClock} style={styles.playWrap}>
+                  <LinearGradient
+                    colors={state.running ? ['#3A3F52', '#272B38'] : gradients.brand}
+                    style={styles.play}
+                  >
+                    <Ionicons name={state.running ? 'pause' : 'play'} size={26} color="#fff" />
+                  </LinearGradient>
+                </PressableScale>
+              </View>
+            </LinearGradient>
+          </Animated.View>
+
+          {/* Opponent scoring */}
           <View style={styles.oppRow}>
+            <Text style={styles.oppLabel}>{DEMO_OPPONENT.toUpperCase()}</Text>
             {(
               [
+                ['FT_MADE', '+1'],
                 ['FG2_MADE', '+2'],
                 ['FG3_MADE', '+3'],
-                ['FT_MADE', '+1'],
               ] as const
             ).map(([kind, label]) => (
-              <Pressable key={kind} onPress={() => actions.record(kind, 'opp')} style={styles.oppBtn}>
+              <PressableScale key={kind} haptic="none" onPress={() => record(kind, 'opp')} style={styles.oppBtn}>
                 <Text style={styles.oppText}>{label}</Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
-        </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>ON COURT · {onCourt.length}/5 · TAP TO SELECT</Text>
-          <View style={styles.chipRow}>
+          {/* On court */}
+          <View style={styles.sectionRow}>
+            <Text style={styles.section}>ON COURT</Text>
+            <Text style={styles.sectionHint}>{onCourt.length}/5 · tap to select</Text>
+          </View>
+          <Animated.View layout={LinearTransition.springify()} style={styles.court}>
             {onCourt.map((p) => {
               const active = p.id === state.selectedPlayerId;
+              const line = playerLine(state.events, p.id, state.minutesSeconds);
               return (
-                <Pressable key={p.id} onPress={() => actions.selectPlayer(p.id)} style={[styles.chip, active && styles.chipOn]}>
-                  <Text style={[styles.chipJersey, active && styles.chipTextOn]}>#{p.jersey}</Text>
-                  <Text style={[styles.chipName, active && styles.chipTextOn]}>{p.name}</Text>
-                  <Text style={[styles.chipMeta, active && styles.chipTextOn]}>{formatClock(state.minutesSeconds[p.id] ?? 0)}</Text>
-                </Pressable>
+                <PressableScale key={p.id} haptic="select" onPress={() => actions.selectPlayer(p.id)} style={styles.tileWrap}>
+                  {active ? (
+                    <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
+                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} active />
+                    </LinearGradient>
+                  ) : (
+                    <View style={[styles.tile, styles.tileIdle, line.fouls >= 4 && styles.tileFoul]}>
+                      <PlayerTileBody player={p} points={line.points} fouls={line.fouls} minutes={line.minutesSeconds} />
+                    </View>
+                  )}
+                </PressableScale>
               );
             })}
-          </View>
-        </View>
+          </Animated.View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>BENCH · {subHint.toUpperCase()}</Text>
-          <View style={styles.chipRow}>
+          {/* Stat pad */}
+          {selected && selectedOnCourt ? (
+            <Animated.View entering={FadeInDown.springify().damping(16)} style={styles.pad}>
+              <View style={styles.padHead}>
+                <Text style={styles.padTitle}>
+                  #{selected.jersey} {selected.name}
+                </Text>
+                <PadLine events={state.events} playerId={selected.id} minutes={state.minutesSeconds} />
+              </View>
+              {SHOTS.map(([made, miss]) => (
+                <View key={made.kind} style={styles.shotRow}>
+                  <PressableScale haptic="none" onPress={() => record(made.kind, 'us')} style={[styles.shot, styles.made]} scaleTo={0.94}>
+                    <Ionicons name="checkmark-circle" size={22} color={palette.success} />
+                    <Text style={[styles.shotText, { color: palette.success }]}>{made.label}</Text>
+                  </PressableScale>
+                  <PressableScale haptic="none" onPress={() => record(miss.kind, 'us')} style={[styles.shot, styles.miss]} scaleTo={0.94}>
+                    <Ionicons name="close-circle" size={22} color={palette.error} />
+                    <Text style={[styles.shotText, { color: palette.error }]}>{miss.label}</Text>
+                  </PressableScale>
+                </View>
+              ))}
+              <View style={styles.otherGrid}>
+                {OTHER.map((a) => (
+                  <PressableScale key={a.kind} haptic="none" onPress={() => record(a.kind, 'us')} style={styles.other} scaleTo={0.94}>
+                    {a.icon ? <Ionicons name={a.icon} size={18} color={palette.text} /> : null}
+                    <Text style={styles.otherText}>{a.label}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+            </Animated.View>
+          ) : (
+            <Animated.View entering={FadeIn} style={styles.hintBox}>
+              <Ionicons name="hand-left-outline" size={20} color={palette.muted} />
+              <Text style={styles.hint}>Tap a player on court, then tap what they did.</Text>
+            </Animated.View>
+          )}
+
+          {/* Bench */}
+          <View style={styles.sectionRow}>
+            <Text style={styles.section}>BENCH</Text>
+            <Text style={styles.sectionHint} numberOfLines={1}>
+              {benchHint}
+            </Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bench}>
             {bench.map((p) => (
-              <Pressable key={p.id} onPress={() => handleBench(p)} style={styles.chip}>
-                <Text style={styles.chipJersey}>#{p.jersey}</Text>
-                <Text style={styles.chipName}>{p.name}</Text>
-                <Text style={styles.chipMeta}>{formatClock(state.minutesSeconds[p.id] ?? 0)}</Text>
-              </Pressable>
+              <PressableScale key={p.id} haptic="none" onPress={() => handleBench(p)} style={[styles.benchChip, selectedOnCourt && styles.benchReady]}>
+                <Text style={styles.benchJersey}>{p.jersey}</Text>
+                <Text style={styles.benchName} numberOfLines={1}>
+                  {shortName(p.name)}
+                </Text>
+                <Text style={styles.benchMin}>{formatClock(state.minutesSeconds[p.id] ?? 0)}</Text>
+              </PressableScale>
             ))}
-          </View>
-        </View>
+          </ScrollView>
 
-        {selected && line ? (
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>
-              #{selected.jersey} {selected.name}
-            </Text>
-            <Text style={styles.panelStats}>
-              {line.points} PTS · {line.reb} REB · {line.ast} AST · {line.stl} STL · {line.blk} BLK · {line.tov} TO · {line.fouls} PF · {formatClock(line.minutesSeconds)} MIN
-            </Text>
-            <View style={styles.grid}>
-              {COURT_ACTIONS.map((a) => (
-                <Pressable key={a.kind} onPress={() => actions.record(a.kind, 'us')} style={styles.actionBtn}>
-                  <Text style={styles.actionText}>{a.label}</Text>
-                </Pressable>
-              ))}
-            </View>
+          {/* Play-by-play */}
+          <View style={styles.sectionRow}>
+            <Text style={styles.section}>PLAY-BY-PLAY</Text>
+            <PressableScale
+              haptic="warning"
+              onPress={actions.undo}
+              disabled={state.events.length === 0}
+              style={styles.undo}
+            >
+              <Ionicons name="arrow-undo" size={14} color={palette.text} />
+              <Text style={styles.undoText}>Undo</Text>
+            </PressableScale>
           </View>
-        ) : (
-          <Text style={styles.hint}>Select a player on court to record stats.</Text>
-        )}
+          {recent.length === 0 ? <Text style={styles.empty}>No plays yet. Start the clock and go.</Text> : null}
+          {recent.map((e) => {
+            const p = e.playerId ? names.get(e.playerId) : null;
+            const who = e.team === 'us' ? (p ? `#${p.jersey} ${shortName(p.name)}` : teamName) : DEMO_OPPONENT;
+            const assist = e.assistId ? names.get(e.assistId) : null;
+            const made = MADE.includes(e.kind);
+            return (
+              <Animated.View key={e.id} entering={FadeInDown.duration(250)} exiting={FadeOut} layout={LinearTransition} style={styles.event}>
+                <View style={[styles.eventDot, { backgroundColor: e.team === 'opp' ? palette.faint : made ? palette.success : palette.accent }]} />
+                <Text style={styles.eventTime}>
+                  Q{e.period} {formatClock(e.clockSeconds)}
+                </Text>
+                <View style={styles.flex}>
+                  <Text style={styles.eventWho} numberOfLines={1}>
+                    {who}
+                  </Text>
+                  <Text style={styles.eventWhat} numberOfLines={1}>
+                    {EVENT_TEXT[e.kind]}
+                    {assist ? ` · assist #${assist.jersey}` : ''}
+                  </Text>
+                </View>
+                {e.points > 0 ? <Text style={[styles.eventPts, e.team === 'opp' && styles.eventPtsOpp]}>+{e.points}</Text> : null}
+              </Animated.View>
+            );
+          })}
+          <View style={styles.bottomPad} />
+        </ScrollView>
+      </SafeAreaView>
 
-        {pending ? (
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Assisted by?</Text>
-            <View style={styles.chipRow}>
+      {/* Assist sheet */}
+      {pending ? (
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.scrim}>
+          <Animated.View entering={SlideInDown.springify().damping(18)} exiting={SlideOutDown.duration(180)} style={styles.sheet}>
+            <View style={styles.grabber} />
+            <Text style={styles.sheetTitle}>Who assisted?</Text>
+            <View style={styles.assistGrid}>
               {assistOptions.map((p) => (
-                <Pressable key={p.id} onPress={() => actions.assignAssist(p.id)} style={styles.chip}>
-                  <Text style={styles.chipJersey}>#{p.jersey}</Text>
-                  <Text style={styles.chipName}>{p.name}</Text>
-                </Pressable>
+                <PressableScale
+                  key={p.id}
+                  haptic="select"
+                  onPress={() => actions.assignAssist(p.id)}
+                  style={styles.assist}
+                >
+                  <Text style={styles.assistJersey}>{p.jersey}</Text>
+                  <Text style={styles.assistName} numberOfLines={1}>
+                    {shortName(p.name)}
+                  </Text>
+                </PressableScale>
               ))}
-              <Pressable onPress={actions.skipAssist} style={styles.chip}>
-                <Text style={styles.chipName}>No assist</Text>
-              </Pressable>
             </View>
-          </View>
-        ) : null}
+            <PressableScale haptic="tap" onPress={actions.skipAssist} style={styles.noAssist}>
+              <Text style={styles.noAssistText}>No assist</Text>
+            </PressableScale>
+          </Animated.View>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
 
-        <View style={styles.recentHeader}>
-          <Text style={styles.sectionLabel}>RECENT</Text>
-          <Pressable onPress={actions.undo} disabled={state.events.length === 0} style={[styles.undo, state.events.length === 0 && styles.disabled]}>
-            <Text style={styles.undoText}>Undo last</Text>
-          </Pressable>
+function PlayerTileBody({ player, points, fouls, minutes, active }: { player: Player; points: number; fouls: number; minutes: number; active?: boolean }) {
+  const fg = active ? '#fff' : palette.text;
+  const sub = active ? 'rgba(255,255,255,0.8)' : palette.muted;
+  return (
+    <>
+      <View style={styles.tileTop}>
+        <Text style={[styles.tileJersey, { color: fg }]}>{player.jersey}</Text>
+        <Text style={[styles.tilePts, { color: fg }]}>{points}</Text>
+      </View>
+      <Text style={[styles.tileName, { color: fg }]} numberOfLines={1}>
+        {shortName(player.name)}
+      </Text>
+      <View style={styles.tileBottom}>
+        <Text style={[styles.tileMeta, { color: sub }]}>{formatClock(minutes)}</Text>
+        <View style={styles.fouls}>
+          {Array.from({ length: 5 }, (_, i) => (
+            <View
+              key={i}
+              style={[styles.foul, { backgroundColor: i < fouls ? (active ? '#fff' : fouls >= 4 ? palette.error : palette.warning) : active ? 'rgba(255,255,255,0.25)' : palette.raised }]}
+            />
+          ))}
         </View>
-        {recent.length === 0 ? <Text style={styles.hint}>No events yet.</Text> : null}
-        {recent.map((e) => {
-          const who = e.team === 'us' ? (names.get(e.playerId ?? '') ?? 'CourtIQ') : DEMO_OPPONENT;
-          const assist = e.assistId ? ` · assist ${names.get(e.assistId) ?? ''}` : '';
-          return (
-            <Text key={e.id} style={styles.eventText}>
-              Q{e.period} {formatClock(e.clockSeconds)} · {who} · {EVENT_TEXT[e.kind]}
-              {assist}
-            </Text>
-          );
-        })}
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </>
+  );
+}
+
+function PadLine({ events, playerId, minutes }: { events: Parameters<typeof playerLine>[0]; playerId: string; minutes: Record<string, number> }) {
+  const l = playerLine(events, playerId, minutes);
+  const items: [string, string][] = [
+    ['PTS', String(l.points)],
+    ['REB', String(l.reb)],
+    ['AST', String(l.ast)],
+    ['FG', `${l.fgm}/${l.fga}`],
+    ['3P', `${l.threeMade}/${l.threeAtt}`],
+    ['FT', `${l.ftm}/${l.fta}`],
+  ];
+  return (
+    <View style={styles.line}>
+      {items.map(([k, v]) => (
+        <View key={k} style={styles.lineItem}>
+          <Text style={styles.lineValue}>{v}</Text>
+          <Text style={styles.lineKey}>{k}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 16, gap: 16 },
-  muted: { color: palette.muted, fontSize: 13 },
-  disabled: { opacity: 0.4 },
-  scoreCard: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 14 },
-  liveRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  live: { color: palette.error, fontSize: 13, fontWeight: '700' },
-  scoreRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  teamLabel: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  score: { color: palette.text, fontSize: 52, fontWeight: '700', lineHeight: 58 },
-  alignRight: { alignItems: 'flex-end' },
-  clock: { color: palette.text, fontSize: 30, fontWeight: '600', fontVariant: ['tabular-nums'], paddingBottom: 8 },
-  controlRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  periodBtn: { borderColor: palette.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 40, justifyContent: 'center' },
-  periodOn: { backgroundColor: palette.text, borderColor: palette.text },
-  periodText: { color: palette.muted, fontSize: 13, fontWeight: '700' },
-  periodTextOn: { color: palette.inverse },
-  clockBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  clockStart: { backgroundColor: palette.text },
-  clockPause: { backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1 },
-  clockBtnText: { color: palette.text, fontSize: 14, fontWeight: '700' },
-  clockStartText: { color: palette.inverse },
-  section: { gap: 8 },
-  sectionLabel: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  oppRow: { flexDirection: 'row', gap: 8 },
-  oppBtn: { flex: 1, height: 52, borderRadius: 12, borderColor: palette.border, borderWidth: 1, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
-  oppText: { color: palette.text, fontSize: 16, fontWeight: '700' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, minWidth: 96, gap: 2 },
-  chipOn: { backgroundColor: palette.text, borderColor: palette.text },
-  chipJersey: { color: palette.text, fontSize: 13, fontWeight: '700' },
-  chipName: { color: palette.text, fontSize: 13 },
-  chipMeta: { color: palette.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
-  chipTextOn: { color: palette.inverse },
-  panel: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-  panelTitle: { color: palette.text, fontSize: 17, fontWeight: '700' },
-  panelStats: { color: palette.muted, fontSize: 12, lineHeight: 18 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  actionBtn: { flexBasis: '31%', flexGrow: 1, height: 56, borderRadius: 12, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  actionText: { color: palette.text, fontSize: 13, fontWeight: '700' },
-  hint: { color: palette.muted, fontSize: 14, textAlign: 'center', paddingVertical: 8 },
-  recentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  undo: { borderColor: palette.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 36, justifyContent: 'center' },
-  undoText: { color: palette.text, fontSize: 13, fontWeight: '600' },
-  eventText: { color: palette.muted, fontSize: 13, lineHeight: 20 },
+  flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: palette.background },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 320 },
+  content: { padding: 16, gap: 12 },
+
+  board: { borderRadius: 26, padding: 18, gap: 14, borderWidth: 1, borderColor: 'rgba(255,107,26,0.25)' },
+  boardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  liveTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveText: { color: palette.error, fontSize: 12, fontWeight: '900', letterSpacing: 1.5 },
+  pausedText: { color: palette.muted },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  teamCol: { flex: 1 },
+  right: { alignItems: 'flex-end' },
+  teamAbbr: { color: palette.muted, fontSize: 13, fontWeight: '900', letterSpacing: 2 },
+  score: { color: palette.text, fontSize: 64, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -2, lineHeight: 70 },
+  scoreOpp: { color: palette.muted },
+  clockCol: { alignItems: 'center', paddingHorizontal: 6 },
+  period: { color: palette.accent, fontSize: 13, fontWeight: '900', letterSpacing: 1.5 },
+  clock: { color: palette.text, fontSize: 34, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  clockLow: { color: palette.error },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  periods: { flex: 1, flexDirection: 'row', gap: 6 },
+  periodBtn: { flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
+  periodOn: { backgroundColor: palette.accentSoft, borderWidth: 1, borderColor: palette.accent },
+  periodText: { color: palette.muted, fontSize: 13, fontWeight: '800' },
+  periodTextOn: { color: palette.accent },
+  playWrap: { borderRadius: 30, shadowColor: palette.accent, shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  play: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+
+  oppRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  oppLabel: { color: palette.muted, fontSize: 11, fontWeight: '900', letterSpacing: 1, width: 84 },
+  oppBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center' },
+  oppText: { color: palette.text, fontSize: 18, fontWeight: '900' },
+
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4 },
+  section: { color: palette.text, fontSize: 13, fontWeight: '900', letterSpacing: 1.4 },
+  sectionHint: { color: palette.muted, fontSize: 12, flexShrink: 1, textAlign: 'right' },
+
+  court: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tileWrap: { width: '31.8%', flexGrow: 1 },
+  tile: { borderRadius: 18, padding: 12, gap: 4, minHeight: 96 },
+  tileIdle: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  tileFoul: { borderColor: palette.error },
+  tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  tileJersey: { fontSize: 28, fontWeight: '900', lineHeight: 30 },
+  tilePts: { fontSize: 16, fontWeight: '900' },
+  tileName: { fontSize: 13, fontWeight: '700' },
+  tileBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  tileMeta: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  fouls: { flexDirection: 'row', gap: 2 },
+  foul: { width: 5, height: 5, borderRadius: 3 },
+
+  pad: { backgroundColor: palette.surface, borderRadius: 24, borderWidth: 1, borderColor: palette.border, padding: 14, gap: 10 },
+  padHead: { gap: 10, marginBottom: 2 },
+  padTitle: { color: palette.text, fontSize: 18, fontWeight: '900' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: palette.background, borderRadius: 14, paddingVertical: 8 },
+  lineItem: { flex: 1, alignItems: 'center' },
+  lineValue: { color: palette.text, fontSize: 15, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  lineKey: { color: palette.faint, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  shotRow: { flexDirection: 'row', gap: 8 },
+  shot: { flex: 1, height: 60, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1.5 },
+  made: { backgroundColor: palette.successSoft, borderColor: 'rgba(46,212,122,0.4)' },
+  miss: { backgroundColor: palette.errorSoft, borderColor: 'rgba(255,90,95,0.35)' },
+  shotText: { fontSize: 18, fontWeight: '900' },
+  otherGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  other: { width: '31.5%', flexGrow: 1, height: 54, borderRadius: 14, backgroundColor: palette.raised, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  otherText: { color: palette.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+  hintBox: { flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'center', padding: 16, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: palette.borderStrong },
+  hint: { color: palette.muted, fontSize: 14 },
+
+  bench: { gap: 8, paddingRight: 8 },
+  benchChip: { width: 92, backgroundColor: palette.surface, borderRadius: 16, borderWidth: 1, borderColor: palette.border, padding: 10, gap: 2 },
+  benchReady: { borderColor: palette.accent, borderStyle: 'dashed' },
+  benchJersey: { color: palette.text, fontSize: 22, fontWeight: '900' },
+  benchName: { color: palette.text, fontSize: 12, fontWeight: '700' },
+  benchMin: { color: palette.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
+
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 10, backgroundColor: palette.raised },
+  undoText: { color: palette.text, fontSize: 13, fontWeight: '700' },
+  empty: { color: palette.muted, fontSize: 14, textAlign: 'center', paddingVertical: 12 },
+  event: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: palette.surface, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 },
+  eventDot: { width: 8, height: 8, borderRadius: 4 },
+  eventTime: { color: palette.faint, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'], width: 62 },
+  eventWho: { color: palette.text, fontSize: 14, fontWeight: '800' },
+  eventWhat: { color: palette.muted, fontSize: 12 },
+  eventPts: { color: palette.success, fontSize: 16, fontWeight: '900' },
+  eventPtsOpp: { color: palette.muted },
+  bottomPad: { height: 24 },
+
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: palette.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 36, gap: 14, borderWidth: 1, borderColor: palette.border },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.borderStrong },
+  sheetTitle: { color: palette.text, fontSize: 22, fontWeight: '900' },
+  assistGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  assist: { width: '48%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: palette.raised, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: palette.border },
+  assistJersey: { color: palette.accent, fontSize: 24, fontWeight: '900', minWidth: 32 },
+  assistName: { color: palette.text, fontSize: 15, fontWeight: '700', flex: 1 },
+  noAssist: { height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.borderStrong },
+  noAssistText: { color: palette.muted, fontSize: 16, fontWeight: '700' },
 });

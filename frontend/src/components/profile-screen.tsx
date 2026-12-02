@@ -1,73 +1,94 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 
-import { palette } from '@/constants/palette';
+import { Avatar, Badge, Card, GhostButton, IconBubble, Reveal, Screen, type IconName, type Tone } from '@/components/kit';
+import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { leagueNames } from '@/features/league';
-import { ROLE_LABEL } from '@/features/roles';
 import { positionLabel } from '@/features/profile';
+import { ROLE_LABEL } from '@/features/roles';
 import { useProfile } from '@/lib/use-profile';
 
 export function ProfileScreen() {
   const { user, signOut } = useAuth();
-  const { profile, loading } = useProfile();
+  const { profile } = useProfile();
+  if (!user) return null;
+  const team = user.team;
+  const isPlayer = user.role === 'Player';
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>PROFILE</Text>
-        <Text style={styles.title}>{user?.name ?? 'Account'}</Text>
+    <Screen>
+      <Animated.View entering={ZoomIn.springify().damping(14)} style={styles.head}>
+        <LinearGradient colors={gradients.brand} style={styles.ring}>
+          <View style={styles.ringInner}>
+            <Avatar name={user.name} size={96} />
+          </View>
+        </LinearGradient>
+        <Text style={styles.name}>{user.name}</Text>
+        <Badge label={ROLE_LABEL[user.role].toUpperCase()} tone="accent" />
+      </Animated.View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Role</Text>
-          <Text style={styles.value}>{user ? ROLE_LABEL[user.role] : ''}</Text>
-          <Text style={styles.label}>Email</Text>
-          <Text style={styles.value}>{user?.email}</Text>
-        </View>
+      {isPlayer ? (
+        <Reveal index={0} style={styles.tiles}>
+          <Tile label="POSITION" value={positionLabel(profile?.position)} />
+          <Tile label="HEIGHT" value={profile?.height ?? '—'} />
+          <Tile label="TEAM" value={profile?.gender === 'women' ? 'Women' : profile?.gender === 'men' ? 'Men' : '—'} />
+        </Reveal>
+      ) : null}
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Team</Text>
-          <Text style={styles.value}>{user?.team?.name ?? 'No team'}</Text>
-          <Text style={styles.label}>Leagues</Text>
-          <Text style={styles.value}>{leagueNames(user?.team?.leagueIds)}</Text>
-          <Text style={styles.label}>City</Text>
-          <Text style={styles.value}>{[user?.team?.city, user?.team?.country].filter(Boolean).join(', ') || '—'}</Text>
-          <Text style={styles.label}>Home venue</Text>
-          <Text style={styles.value}>{user?.team?.homeVenue || '—'}</Text>
-        </View>
+      <Reveal index={1}>
+        <Card padded={false}>
+          <Row icon="mail" tone="info" label="Email" value={user.email} />
+          <Row icon="shield" tone="accent" label="Team" value={team.name} />
+          <Row icon="trophy" tone="warning" label="Leagues" value={leagueNames(team.leagueIds)} />
+          <Row icon="location" tone="success" label="Home venue" value={team.homeVenue || '—'} />
+          <Row icon="globe" tone="violet" label="City" value={[team.city, team.country].filter(Boolean).join(', ') || '—'} last />
+        </Card>
+      </Reveal>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Playing details</Text>
-          {loading ? (
-            <Text style={styles.value}>Loading...</Text>
-          ) : (
-            <>
-              <Text style={styles.label}>Position</Text>
-              <Text style={styles.value}>{positionLabel(profile?.position)}</Text>
-              <Text style={styles.label}>Height</Text>
-              <Text style={styles.value}>{profile?.height ?? '—'}</Text>
-              <Text style={styles.label}>Gender</Text>
-              <Text style={styles.value}>{profile?.gender === 'men' ? "Men's" : profile?.gender === 'women' ? "Women's" : '—'}</Text>
-            </>
-          )}
-        </View>
+      <Reveal index={2}>
+        <GhostButton label="Sign out" icon="log-out-outline" tone="error" onPress={signOut} />
+      </Reveal>
+    </Screen>
+  );
+}
 
-        <Pressable onPress={signOut} style={styles.signOut}>
-          <Text style={styles.signOutText}>Sign out</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.tile}>
+      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={styles.tileLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function Row({ icon, tone, label, value, last }: { icon: IconName; tone: Tone; label: string; value: string; last?: boolean }) {
+  return (
+    <View style={[styles.row, !last && styles.rowBorder]}>
+      <IconBubble icon={icon} tone={tone} size={36} />
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.rowValue}>{value}</Text>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 6 },
-  label: { color: palette.muted, fontSize: 12, fontWeight: '600', marginTop: 8 },
-  value: { color: palette.text, fontSize: 16 },
-  signOut: { borderColor: palette.border, borderWidth: 1, borderRadius: 12, height: 52, alignItems: 'center', justifyContent: 'center' },
-  signOutText: { color: palette.error, fontSize: 16, fontWeight: '600' },
+  head: { alignItems: 'center', gap: 10, marginTop: 12, marginBottom: 8 },
+  ring: { padding: 3, borderRadius: 60 },
+  ringInner: { padding: 4, borderRadius: 56, backgroundColor: palette.background },
+  name: { color: palette.text, fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, backgroundColor: palette.surface, borderRadius: 18, borderWidth: 1, borderColor: palette.border, padding: 14, alignItems: 'center', gap: 2 },
+  tileValue: { color: palette.text, fontSize: 16, fontWeight: '800' },
+  tileLabel: { color: palette.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { color: palette.muted, fontSize: 12, fontWeight: '700' },
+  rowValue: { color: palette.text, fontSize: 15, fontWeight: '600' },
 });

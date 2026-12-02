@@ -1,14 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
+import {
+  Badge,
+  Card,
+  ErrorText,
+  GhostButton,
+  GradientButton,
+  HeroCard,
+  IconBubble,
+  Ionicons,
+  Reveal,
+  Screen,
+  SectionTitle,
+} from '@/components/kit';
 import { LeaguePicker } from '@/components/league-picker';
 import { Roster } from '@/components/roster';
-import { PrimaryButton } from '@/components/ui';
-import { palette } from '@/constants/palette';
+import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
-import { leagueNames } from '@/features/league';
+import { leagueName } from '@/features/league';
 import { getTeamCodeOnServer, resetTeamCodeOnServer, toAppTeam, updateTeamOnServer } from '@/lib/api';
+import { haptics } from '@/lib/haptics';
+import { shareTeamCode } from '@/lib/share';
 
 export default function ManagerTeam() {
   const { user, updateTeam } = useAuth();
@@ -29,12 +42,17 @@ export default function ManagerTeam() {
   }, [teamId, userId]);
 
   if (!user || !teamId || !userId) return null;
+  const team = user.team;
 
   async function resetCode() {
-    if (!confirmReset) return setConfirmReset(true);
+    if (!confirmReset) {
+      haptics.warning();
+      return setConfirmReset(true);
+    }
     setConfirmReset(false);
     try {
       setCode((await resetTeamCodeOnServer(teamId!, userId!)).code);
+      haptics.success();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not change the code.');
     }
@@ -44,6 +62,7 @@ export default function ManagerTeam() {
     if (leagues.length === 0) return setError('Choose at least one league.');
     try {
       updateTeam(toAppTeam(await updateTeamOnServer(teamId!, userId!, { leagueIds: leagues })));
+      haptics.success();
       setEditingLeagues(false);
       setError('');
     } catch (e) {
@@ -52,65 +71,88 @@ export default function ManagerTeam() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>TEAM</Text>
-        <Text style={styles.title}>{user.team.name}</Text>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>TEAM CODE</Text>
+    <Screen
+      kicker="TEAM"
+      title={team.name}
+      subtitle={[team.city, team.country].filter(Boolean).join(', ') || undefined}
+    >
+      <Reveal index={0}>
+        <HeroCard colors={gradients.night}>
+          <View style={styles.codeTop}>
+            <Badge label="TEAM CODE" tone="violet" icon="key" />
+            <Text style={styles.codeHint}>Never expires</Text>
+          </View>
           <Text style={styles.code}>{code ?? '········'}</Text>
-          <Text style={styles.muted}>
-            Players, the head coach and the team doctor join with this code. It keeps working until you replace it.
-          </Text>
-          <Pressable onPress={resetCode} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{confirmReset ? 'Tap again: the old code will stop working' : 'Replace code'}</Text>
-          </Pressable>
-        </View>
+          <Text style={styles.muted}>Players, the head coach and the team doctor join with this code.</Text>
+          <View style={styles.codeActions}>
+            <GradientButton label="Share" icon="share-social" size="md" style={styles.flex} onPress={() => code && shareTeamCode(team.name, code)} />
+            <GhostButton
+              label={confirmReset ? 'Tap to confirm' : 'Replace'}
+              icon="refresh"
+              tone={confirmReset ? 'error' : 'neutral'}
+              style={styles.flex}
+              onPress={resetCode}
+            />
+          </View>
+          {confirmReset ? <Text style={styles.warn}>The old code will stop working. People already on the team stay.</Text> : null}
+        </HeroCard>
+      </Reveal>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>LEAGUES</Text>
-          {editingLeagues ? (
-            <>
-              <LeaguePicker gender={user.team.gender} selected={leagues} onChange={setLeagues} />
-              <PrimaryButton label="Save leagues" onPress={saveLeagues} />
-            </>
-          ) : (
-            <>
-              <Text style={styles.value}>{leagueNames(user.team.leagueIds)}</Text>
-              <Pressable
+      <Reveal index={1}>
+        <Card>
+          <View style={styles.leagueHead}>
+            <IconBubble icon="trophy" tone="accent" />
+            <View style={styles.flex}>
+              <Text style={styles.cardTitle}>Leagues</Text>
+              <Text style={styles.muted}>Games are filed under one of these.</Text>
+            </View>
+            {!editingLeagues ? (
+              <Ionicons
+                name="create-outline"
+                size={22}
+                color={palette.accent}
                 onPress={() => {
-                  setLeagues(user.team.leagueIds);
+                  setLeagues(team.leagueIds);
                   setEditingLeagues(true);
                 }}
-                style={styles.secondary}
-              >
-                <Text style={styles.secondaryText}>Change leagues</Text>
-              </Pressable>
+              />
+            ) : null}
+          </View>
+          {editingLeagues ? (
+            <>
+              <LeaguePicker gender={team.gender} selected={leagues} onChange={setLeagues} />
+              <View style={styles.codeActions}>
+                <GhostButton label="Cancel" style={styles.flex} onPress={() => setEditingLeagues(false)} />
+                <GradientButton label="Save" icon="checkmark" size="md" style={styles.flex} onPress={saveLeagues} />
+              </View>
             </>
+          ) : (
+            <View style={styles.badges}>
+              {team.leagueIds.map((id) => (
+                <Badge key={id} label={leagueName(id).toUpperCase()} tone="accent" />
+              ))}
+            </View>
           )}
-        </View>
+        </Card>
+      </Reveal>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ErrorText>{error}</ErrorText>
 
-        <Text style={styles.label}>ROSTER</Text>
-        <Roster teamId={teamId} />
-      </ScrollView>
-    </SafeAreaView>
+      <SectionTitle title="Roster" />
+      <Roster teamId={teamId} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
-  label: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  code: { color: palette.text, fontSize: 32, fontWeight: '700', letterSpacing: 4 },
-  value: { color: palette.text, fontSize: 16, fontWeight: '600' },
+  flex: { flex: 1 },
+  codeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  codeHint: { color: palette.muted, fontSize: 12, fontWeight: '600' },
+  code: { color: palette.text, fontSize: 40, fontWeight: '900', letterSpacing: 6, fontVariant: ['tabular-nums'], marginVertical: 4 },
+  codeActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  warn: { color: palette.error, fontSize: 12, lineHeight: 17 },
   muted: { color: palette.muted, fontSize: 13, lineHeight: 19 },
-  secondary: { borderColor: palette.border, borderWidth: 1, borderRadius: 12, height: 44, alignItems: 'center', justifyContent: 'center' },
-  secondaryText: { color: palette.text, fontSize: 14, fontWeight: '600' },
-  error: { color: palette.error, fontSize: 14 },
+  leagueHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardTitle: { color: palette.text, fontSize: 17, fontWeight: '800' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

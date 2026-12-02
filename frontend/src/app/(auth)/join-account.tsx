@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { ErrorText, Ionicons, PressableScale, type IconName } from '@/components/kit';
+import { OnboardingScreen } from '@/components/onboarding-screen';
 import { Choice } from '@/components/options';
 import { Field, PrimaryButton } from '@/components/ui';
 import { palette } from '@/constants/palette';
@@ -10,14 +12,22 @@ import { onboarding } from '@/features/onboarding';
 import { isValidKenyanPhone, normalizePhone } from '@/features/phone';
 import { APP_ROLE, JOIN_ROLES, ROLE_COPY, ROLE_LABEL, SERVER_ROLE, type Role } from '@/features/roles';
 import { joinWithCodeOnServer, toAppTeam } from '@/lib/api';
+import { haptics } from '@/lib/haptics';
 
 const POSITIONS = [
-  { value: 'POINT_GUARD', label: 'Point guard' },
-  { value: 'SHOOTING_GUARD', label: 'Shooting guard' },
-  { value: 'SMALL_FORWARD', label: 'Small forward' },
-  { value: 'POWER_FORWARD', label: 'Power forward' },
-  { value: 'CENTRE', label: 'Centre' },
+  { value: 'POINT_GUARD', label: 'PG', full: 'Point guard' },
+  { value: 'SHOOTING_GUARD', label: 'SG', full: 'Shooting guard' },
+  { value: 'SMALL_FORWARD', label: 'SF', full: 'Small forward' },
+  { value: 'POWER_FORWARD', label: 'PF', full: 'Power forward' },
+  { value: 'CENTRE', label: 'C', full: 'Centre' },
 ];
+
+const ROLE_ICON: Record<Role, IconName> = {
+  Manager: 'clipboard',
+  Player: 'basketball',
+  Coach: 'megaphone',
+  Medical: 'medkit',
+};
 
 export default function JoinAccount() {
   const { signIn } = useAuth();
@@ -35,26 +45,29 @@ export default function JoinAccount() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  function fail(message: string) {
+    haptics.warning();
+    setError(message);
+  }
+
   async function join() {
     const code = onboarding.join.code;
-    if (!code) return setError('Enter the team code first, from the join screen.');
-    if (!name.trim()) return setError('Enter your name.');
-    if (!email.includes('@')) return setError('Enter a valid email address.');
-    if (!isValidKenyanPhone(phone)) return setError('Enter a valid phone number, for example 0712 345 678.');
-    if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (password !== confirm) return setError('Passwords do not match.');
+    if (!code) return fail('Enter the team code first, from the join screen.');
+    if (!name.trim()) return fail('Enter your name.');
+    if (!email.includes('@')) return fail('Enter a valid email address.');
+    if (!isValidKenyanPhone(phone)) return fail('Enter a valid phone number, for example 0712 345 678.');
+    if (password.length < 8) return fail('Password must be at least 8 characters.');
+    if (password !== confirm) return fail('Passwords do not match.');
 
     let heightInches: number | undefined;
     if (role === 'Player') {
-      if (!gender) return setError('Choose men or women.');
-      if (!position) return setError('Choose your position.');
+      if (!gender) return fail('Choose men or women.');
+      if (!position) return fail('Choose your position.');
       const ft = Number(feet);
       const inch = inches === '' ? 0 : Number(inches);
-      if (!Number.isInteger(ft) || ft < 4 || ft > 8) return setError('Enter a height between 4 and 8 feet.');
-      if (!Number.isInteger(inch) || inch < 0 || inch > 11) return setError('Inches must be between 0 and 11.');
-      if (dob.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) {
-        return setError('Date of birth must look like 2008-05-12.');
-      }
+      if (!Number.isInteger(ft) || ft < 4 || ft > 8) return fail('Enter a height between 4 and 8 feet.');
+      if (!Number.isInteger(inch) || inch < 0 || inch > 11) return fail('Inches must be between 0 and 11.');
+      if (dob.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return fail('Date of birth must look like 2008-05-12.');
       heightInches = ft * 12 + inch;
     }
 
@@ -69,16 +82,12 @@ export default function JoinAccount() {
         password,
         role: SERVER_ROLE[role],
         ...(role === 'Player'
-          ? {
-              gender: gender ?? undefined,
-              position: position ?? undefined,
-              heightInches,
-              dateOfBirth: dob.trim() || undefined,
-            }
+          ? { gender: gender ?? undefined, position: position ?? undefined, heightInches, dateOfBirth: dob.trim() || undefined }
           : {}),
       });
 
       onboarding.join = {};
+      haptics.success();
       signIn({
         name: result.name,
         email: result.email,
@@ -87,6 +96,7 @@ export default function JoinAccount() {
         team: toAppTeam(result.team),
       });
     } catch (e) {
+      haptics.error();
       setError(e instanceof Error ? e.message : 'Could not join the team.');
     } finally {
       setSubmitting(false);
@@ -94,106 +104,94 @@ export default function JoinAccount() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.step}>JOIN A TEAM · STEP 2 OF 2</Text>
-        <Text style={styles.title}>Your details</Text>
+    <OnboardingScreen
+      step={2}
+      total={2}
+      label="YOUR DETAILS"
+      title="Who are you?"
+      footer={<PrimaryButton label="Join team" icon="checkmark" onPress={join} loading={submitting} />}
+    >
+      <Text style={styles.label}>I’m joining as</Text>
+      <View style={styles.roles}>
+        {JOIN_ROLES.map((item) => {
+          const on = role === item;
+          return (
+            <PressableScale key={item} haptic="select" onPress={() => setRole(item)} style={[styles.role, on && styles.roleOn]}>
+              <Ionicons name={ROLE_ICON[item]} size={24} color={on ? palette.accent : palette.muted} />
+              <Text style={[styles.roleText, on && styles.roleTextOn]}>{ROLE_LABEL[item]}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+      <Text style={styles.hint}>{ROLE_COPY[role]}</Text>
 
-        <Field label="Full name" value={name} onChangeText={setName} autoComplete="name" />
-        <Field
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          autoComplete="email"
-        />
-        <Field
-          label="Phone number"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          placeholder="0712 345 678"
-          autoComplete="tel"
-        />
-        <Field
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="new-password"
-        />
-        <Field
-          label="Confirm password"
-          value={confirm}
-          onChangeText={setConfirm}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="new-password"
-        />
+      <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoComplete="name" />
+      <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
+      <Field label="Phone number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712 345 678" autoComplete="tel" />
+      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="At least 8 characters" />
+      <Field label="Confirm password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" />
 
-        <Text style={styles.label}>I am a</Text>
-        <View style={styles.row}>
-          {JOIN_ROLES.map((item) => (
-            <Choice key={item} label={ROLE_LABEL[item]} selected={role === item} onPress={() => setRole(item)} />
-          ))}
-        </View>
-        <Text style={styles.body}>{ROLE_COPY[role]}</Text>
+      {role === 'Player' ? (
+        <Animated.View entering={FadeIn.duration(300)} style={styles.player}>
+          <Text style={styles.section}>Playing details</Text>
 
-        {role === 'Player' ? (
-          <>
-            <Text style={styles.label}>Gender</Text>
-            <View style={styles.row}>
-              {(['men', 'women'] as const).map((g) => (
-                <Choice key={g} label={g === 'men' ? 'Men' : 'Women'} selected={gender === g} onPress={() => setGender(g)} />
-              ))}
+          <Text style={styles.label}>Team</Text>
+          <View style={styles.row}>
+            {(['men', 'women'] as const).map((g) => (
+              <Choice key={g} label={g === 'men' ? 'Men' : 'Women'} selected={gender === g} onPress={() => setGender(g)} />
+            ))}
+          </View>
+
+          <Text style={styles.label}>Position</Text>
+          <View style={styles.positions}>
+            {POSITIONS.map((p) => {
+              const on = position === p.value;
+              return (
+                <PressableScale key={p.value} haptic="select" onPress={() => setPosition(p.value)} style={[styles.pos, on && styles.posOn]}>
+                  <Text style={[styles.posShort, on && styles.posShortOn]}>{p.label}</Text>
+                  <Text style={styles.posFull} numberOfLines={1}>
+                    {p.full}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.half}>
+              <Field label="Height (feet)" value={feet} onChangeText={setFeet} keyboardType="number-pad" maxLength={1} placeholder="6" />
             </View>
-
-            <Text style={styles.label}>Position</Text>
-            <View style={styles.column}>
-              {POSITIONS.map((p) => (
-                <Choice key={p.value} label={p.label} selected={position === p.value} onPress={() => setPosition(p.value)} />
-              ))}
+            <View style={styles.half}>
+              <Field label="Inches" value={inches} onChangeText={setInches} keyboardType="number-pad" maxLength={2} placeholder="2" />
             </View>
+          </View>
+          <Field label="Date of birth (optional)" icon="calendar-outline" value={dob} onChangeText={setDob} placeholder="YYYY-MM-DD" />
+        </Animated.View>
+      ) : (
+        <Text style={styles.hint}>Your team manager will confirm your role. Until then you can look around.</Text>
+      )}
 
-            <Text style={styles.label}>Height</Text>
-            <View style={styles.row}>
-              <View style={styles.half}>
-                <Field label="Feet" value={feet} onChangeText={setFeet} keyboardType="number-pad" maxLength={1} />
-              </View>
-              <View style={styles.half}>
-                <Field label="Inches" value={inches} onChangeText={setInches} keyboardType="number-pad" maxLength={2} />
-              </View>
-            </View>
-
-            <Field label="Date of birth (optional)" value={dob} onChangeText={setDob} placeholder="YYYY-MM-DD" />
-          </>
-        ) : (
-          <Text style={styles.body}>
-            Your team manager will confirm your role. Until then you can look around.
-          </Text>
-        )}
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <PrimaryButton label={submitting ? 'Joining...' : 'Join team'} onPress={join} disabled={submitting} />
-      </ScrollView>
-    </SafeAreaView>
+      <ErrorText>{error}</ErrorText>
+    </OnboardingScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  step: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 30, fontWeight: '700' },
-  body: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  label: { color: palette.muted, fontSize: 13, fontWeight: '600' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  column: { gap: 8 },
+  label: { color: palette.muted, fontSize: 13, fontWeight: '700' },
+  hint: { color: palette.muted, fontSize: 13, lineHeight: 19, marginTop: -6 },
+  section: { color: palette.text, fontSize: 19, fontWeight: '800', marginTop: 6 },
+  roles: { flexDirection: 'row', gap: 10 },
+  role: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 16, borderRadius: 18, borderWidth: 1.5, borderColor: palette.border, backgroundColor: palette.surface },
+  roleOn: { borderColor: palette.accent, backgroundColor: palette.accentSoft },
+  roleText: { color: palette.muted, fontSize: 13, fontWeight: '800' },
+  roleTextOn: { color: palette.accent },
+  player: { gap: 16 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   half: { flex: 1 },
-  error: { color: palette.error, fontSize: 14 },
+  positions: { flexDirection: 'row', gap: 8 },
+  pos: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 16, borderWidth: 1.5, borderColor: palette.border, backgroundColor: palette.surface, gap: 2 },
+  posOn: { borderColor: palette.accent, backgroundColor: palette.accentSoft },
+  posShort: { color: palette.text, fontSize: 18, fontWeight: '900' },
+  posShortOn: { color: palette.accent },
+  posFull: { color: palette.faint, fontSize: 9, fontWeight: '700' },
 });

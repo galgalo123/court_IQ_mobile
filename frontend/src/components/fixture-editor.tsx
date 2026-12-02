@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DateTimePicker } from '@/components/date-time-picker';
+import { Card, ErrorText, GhostButton, GradientButton, IconButton, Segmented } from '@/components/kit';
 import { Choice } from '@/components/options';
-import { Field, PrimaryButton } from '@/components/ui';
+import { Field } from '@/components/ui';
 import { palette } from '@/constants/palette';
 import { leagueName } from '@/features/league';
 import type { Team } from '@/features/team';
@@ -17,6 +19,7 @@ import {
   type FixtureStatus,
   type HomeAway,
 } from '@/lib/api';
+import { haptics } from '@/lib/haptics';
 
 const HOME_AWAY: { value: HomeAway; label: string }[] = [
   { value: 'HOME', label: 'Home' },
@@ -48,7 +51,7 @@ type EditorProps = {
   onSaved: () => void;
 };
 
-// Full-screen form to add a game, edit it, record a final score, or delete it. Manager only.
+// Full-screen sheet to add a game, edit it, record a final score, or delete it. Manager only.
 // The form is created fresh each time it opens, so it always starts from the chosen game.
 export function FixtureEditor(props: EditorProps) {
   return (
@@ -64,15 +67,12 @@ function EditorForm({ fixture, team, userId, onClose, onSaved }: EditorProps) {
   const [homeAway, setHomeAway] = useState<HomeAway>(fixture?.homeAway ?? 'HOME');
   const [location, setLocation] = useState(fixture ? (fixture.location ?? '') : team.homeVenue);
   const [startsAt, setStartsAt] = useState(() => (fixture ? new Date(fixture.startsAt) : defaultStart()));
-  const [status, setStatus] = useState<FixtureStatus>(
-    !fixture || fixture.status === 'LIVE' ? 'SCHEDULED' : fixture.status,
-  );
+  const [status, setStatus] = useState<FixtureStatus>(!fixture || fixture.status === 'LIVE' ? 'SCHEDULED' : fixture.status);
   const [teamScore, setTeamScore] = useState(fixture?.teamScore?.toString() ?? '');
   const [opponentScore, setOpponentScore] = useState(fixture?.opponentScore?.toString() ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
 
   function chooseHomeAway(value: HomeAway) {
     setHomeAway(value);
@@ -86,18 +86,25 @@ function EditorForm({ fixture, team, userId, onClose, onSaved }: EditorProps) {
     setBusy(true);
     try {
       await action();
+      haptics.success();
       onSaved();
       onClose();
     } catch (e) {
+      haptics.error();
       setError(e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
   }
 
+  function fail(message: string) {
+    haptics.warning();
+    setError(message);
+  }
+
   function save() {
-    if (!opponent.trim()) return setError("Enter the opponent's name.");
-    if (!leagueId) return setError('Choose the league this game counts for.');
+    if (!opponent.trim()) return fail("Enter the opponent's name.");
+    if (!leagueId) return fail('Choose the league this game counts for.');
     const input = { opponent: opponent.trim(), leagueId, homeAway, location: location.trim(), startsAt: startsAt.toISOString() };
     run(() => (fixture ? updateFixtureOnServer(fixture.id, userId, input) : createFixtureOnServer(team.id, userId, input)));
   }
@@ -108,7 +115,7 @@ function EditorForm({ fixture, team, userId, onClose, onSaved }: EditorProps) {
       const ours = Number(teamScore);
       const theirs = Number(opponentScore);
       if (teamScore === '' || opponentScore === '' || !Number.isInteger(ours) || !Number.isInteger(theirs)) {
-        return setError('Enter both final scores.');
+        return fail('Enter both final scores.');
       }
       return run(() => setFixtureResultOnServer(fixture.id, userId, { status, teamScore: ours, opponentScore: theirs }));
     }
@@ -117,92 +124,108 @@ function EditorForm({ fixture, team, userId, onClose, onSaved }: EditorProps) {
 
   function remove() {
     if (!fixture) return;
-    if (!confirmDelete) return setConfirmDelete(true);
+    if (!confirmDelete) {
+      haptics.warning();
+      return setConfirmDelete(true);
+    }
     run(() => deleteFixtureOnServer(fixture.id, userId));
   }
 
   return (
     <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{fixture ? 'Edit game' : 'Add game'}</Text>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={styles.close}>Close</Text>
-          </Pressable>
+      <View style={styles.grabber} />
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.kicker}>{fixture ? 'EDIT GAME' : 'NEW GAME'}</Text>
+          <Text style={styles.title}>{fixture ? fixture.opponent : 'Add a fixture'}</Text>
         </View>
+        <IconButton icon="close" accessibilityLabel="Close" onPress={onClose} />
+      </View>
 
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Field label="Opponent *" value={opponent} onChangeText={setOpponent} placeholder="e.g. Ulinzi Warriors" />
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Field label="Opponent" icon="shield-half-outline" value={opponent} onChangeText={setOpponent} placeholder="e.g. Ulinzi Warriors" />
 
           <Text style={styles.label}>League</Text>
           <View style={styles.row}>
             {team.leagueIds.map((id) => (
-              <Choice key={id} label={leagueName(id)} selected={leagueId === id} onPress={() => setLeagueId(id)} />
+              <Choice key={id} label={leagueName(id)} icon="trophy-outline" selected={leagueId === id} onPress={() => setLeagueId(id)} />
             ))}
           </View>
 
           <Text style={styles.label}>Home or away</Text>
-          <View style={styles.row}>
-            {HOME_AWAY.map((o) => (
-              <Choice key={o.value} label={o.label} selected={homeAway === o.value} onPress={() => chooseHomeAway(o.value)} />
-            ))}
-          </View>
+          <Segmented options={HOME_AWAY} value={homeAway} onChange={chooseHomeAway} />
 
-          <Field label="Venue" value={location} onChangeText={setLocation} placeholder="e.g. Nyayo National Stadium Gymnasium" />
+          <Field label="Venue" icon="location-outline" value={location} onChangeText={setLocation} placeholder="e.g. Nyayo National Stadium Gymnasium" />
 
-          <Text style={styles.label}>Date and time</Text>
+          <Text style={styles.label}>Date and tip-off</Text>
           <DateTimePicker value={startsAt} onChange={setStartsAt} />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <PrimaryButton label={busy ? 'Saving...' : fixture ? 'Save changes' : 'Add game'} onPress={save} disabled={busy} />
+          <ErrorText>{error}</ErrorText>
+          <GradientButton label={fixture ? 'Save changes' : 'Add game'} icon={fixture ? 'checkmark' : 'add'} onPress={save} loading={busy} />
 
           {fixture ? (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Result</Text>
-              <Text style={styles.muted}>
-                For games you didn’t record live. Games recorded live fill this in themselves.
-              </Text>
+            <Card style={styles.resultCard}>
+              <Text style={styles.cardTitle}>Final score</Text>
+              <Text style={styles.muted}>For games you didn’t record live. Games recorded live fill this in themselves.</Text>
               <View style={styles.row}>
                 {RESULT_STATUSES.map((o) => (
                   <Choice key={o.value} label={o.label} selected={status === o.value} onPress={() => setStatus(o.value)} />
                 ))}
               </View>
               {status === 'FINAL' ? (
-                <View style={styles.row}>
-                  <View style={styles.half}>
-                    <Field label={team.name} value={teamScore} onChangeText={setTeamScore} keyboardType="number-pad" maxLength={3} />
-                  </View>
-                  <View style={styles.half}>
-                    <Field label={opponent || 'Opponent'} value={opponentScore} onChangeText={setOpponentScore} keyboardType="number-pad" maxLength={3} />
-                  </View>
-                </View>
+                <Animated.View entering={FadeIn} style={styles.scores}>
+                  <ScoreBox label={team.name} value={teamScore} onChange={setTeamScore} />
+                  <Text style={styles.dash}>–</Text>
+                  <ScoreBox label={opponent || 'Opponent'} value={opponentScore} onChange={setOpponentScore} />
+                </Animated.View>
               ) : null}
-              <PrimaryButton label="Save result" onPress={saveResult} disabled={busy} />
-            </View>
+              <GhostButton label="Save result" icon="trophy" tone="accent" onPress={saveResult} disabled={busy} />
+            </Card>
           ) : null}
 
           {fixture ? (
-            <Pressable onPress={remove} disabled={busy} style={styles.delete}>
-              <Text style={styles.deleteText}>{confirmDelete ? 'Tap again to delete this game' : 'Delete game'}</Text>
-            </Pressable>
+            <GhostButton
+              label={confirmDelete ? 'Tap again to delete this game' : 'Delete game'}
+              icon="trash-outline"
+              tone="error"
+              onPress={remove}
+              disabled={busy}
+            />
           ) : null}
         </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+function ScoreBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <View style={styles.scoreBox}>
+      <Text style={styles.scoreLabel} numberOfLines={1}>
+        {label.toUpperCase()}
+      </Text>
+      <Field label="" value={value} onChangeText={onChange} keyboardType="number-pad" maxLength={3} placeholder="0" style={styles.scoreInput} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   safe: { flex: 1, backgroundColor: palette.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 14, borderBottomColor: palette.border, borderBottomWidth: 1 },
-  title: { color: palette.text, fontSize: 20, fontWeight: '700' },
-  close: { color: palette.muted, fontSize: 16, fontWeight: '600' },
-  content: { padding: 24, gap: 14, paddingBottom: 48 },
-  label: { color: palette.muted, fontSize: 13, fontWeight: '600' },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.borderStrong, marginTop: 8 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
+  kicker: { color: palette.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1.6 },
+  title: { color: palette.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
+  content: { padding: 20, gap: 14, paddingBottom: 60 },
+  label: { color: palette.muted, fontSize: 13, fontWeight: '700' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  half: { flex: 1, minWidth: 120 },
-  error: { color: palette.error, fontSize: 14 },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 12, marginTop: 10 },
-  cardTitle: { color: palette.text, fontSize: 17, fontWeight: '700' },
+  resultCard: { marginTop: 10, gap: 12 },
+  cardTitle: { color: palette.text, fontSize: 18, fontWeight: '800' },
   muted: { color: palette.muted, fontSize: 13, lineHeight: 19 },
-  delete: { height: 52, borderRadius: 12, borderColor: palette.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  deleteText: { color: palette.error, fontSize: 15, fontWeight: '600' },
+  scores: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  scoreBox: { flex: 1, gap: 4 },
+  scoreLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
+  scoreInput: { fontSize: 28, fontWeight: '900', textAlign: 'center' },
+  dash: { color: palette.faint, fontSize: 28, fontWeight: '800', paddingBottom: 12 },
 });

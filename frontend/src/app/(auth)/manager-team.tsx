@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorText } from '@/components/kit';
+import { OnboardingScreen } from '@/components/onboarding-screen';
 import { Field, PrimaryButton } from '@/components/ui';
-import { palette } from '@/constants/palette';
 import { onboarding } from '@/features/onboarding';
 import { registerManagerOnServer, toAppTeam } from '@/lib/api';
+import { haptics } from '@/lib/haptics';
 
 export default function ManagerTeam() {
   const [teamName, setTeamName] = useState('');
@@ -19,9 +19,13 @@ export default function ManagerTeam() {
   async function create() {
     const draft = onboarding.manager;
     if (!draft.name || !draft.email || !draft.phone || !draft.password || !draft.gender || !draft.leagueIds?.length) {
+      haptics.warning();
       return setError('Some details are missing. Start again from Create a team.');
     }
-    if (!teamName.trim()) return setError("Enter your team's name.");
+    if (!teamName.trim()) {
+      haptics.warning();
+      return setError("Enter your team's name.");
+    }
 
     setError('');
     setSubmitting(true);
@@ -42,17 +46,13 @@ export default function ManagerTeam() {
       // The session starts only after the manager has seen the code, so the invite screen stays visible.
       onboarding.pending = {
         code: result.code,
-        user: {
-          name: result.name,
-          email: result.email,
-          role: 'Manager',
-          serverId: result.userId,
-          team: toAppTeam(result.team),
-        },
+        user: { name: result.name, email: result.email, role: 'Manager', serverId: result.userId, team: toAppTeam(result.team) },
       };
       onboarding.manager = {};
+      haptics.success();
       router.push('/manager-invite');
     } catch (e) {
+      haptics.error();
       setError(e instanceof Error ? e.message : 'Could not create the team.');
     } finally {
       setSubmitting(false);
@@ -60,27 +60,19 @@ export default function ManagerTeam() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.step}>STEP 4 OF 4 · TEAM DETAILS</Text>
-        <Text style={styles.title}>Team details</Text>
-
-        <Field label="Team name *" value={teamName} onChangeText={setTeamName} placeholder="e.g. USIU Tigers" />
-        <Field label="Country" value={country} onChangeText={setCountry} />
-        <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Nairobi" />
-        <Field label="Home venue" value={venue} onChangeText={setVenue} placeholder="e.g. USIU-Africa Sports Complex" />
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <PrimaryButton label={submitting ? 'Creating team...' : 'Create team'} onPress={create} disabled={submitting} />
-      </ScrollView>
-    </SafeAreaView>
+    <OnboardingScreen
+      step={4}
+      total={4}
+      label="TEAM DETAILS"
+      title="Name your team"
+      body="This is how your team appears to players, staff and on every box score."
+      footer={<PrimaryButton label="Create team" icon="sparkles" onPress={create} loading={submitting} />}
+    >
+      <Field label="Team name" icon="shield-outline" value={teamName} onChangeText={setTeamName} placeholder="e.g. USIU Tigers" />
+      <Field label="Country" icon="flag-outline" value={country} onChangeText={setCountry} />
+      <Field label="City" icon="business-outline" value={city} onChangeText={setCity} placeholder="e.g. Nairobi" />
+      <Field label="Home venue" icon="location-outline" value={venue} onChangeText={setVenue} placeholder="e.g. USIU-Africa Sports Complex" />
+      <ErrorText>{error}</ErrorText>
+    </OnboardingScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  step: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 30, fontWeight: '700' },
-  error: { color: palette.error, fontSize: 14 },
-});

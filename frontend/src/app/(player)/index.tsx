@@ -1,10 +1,12 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { FixtureCard } from '@/components/fixture-list';
+import { Avatar, Badge, Card, EmptyState, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit';
+import { NextGameHero } from '@/components/next-game-hero';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
-import { FixtureCard } from '@/components/fixture-list';
-import { splitFixtures } from '@/features/fixtures';
+import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { positionLabel } from '@/features/profile';
 import { useFixtures } from '@/lib/use-fixtures';
@@ -12,77 +14,78 @@ import { useProfile } from '@/lib/use-profile';
 
 export default function PlayerHome() {
   const { user } = useAuth();
-  const { profile, loading } = useProfile();
+  const { profile } = useProfile();
   const { fixtures } = useFixtures();
+  if (!user) return null;
+
   const { upcoming, results } = splitFixtures(fixtures ?? []);
-  const firstName = user?.name.split(' ')[0] ?? '';
+  const record = seasonRecord(fixtures ?? []);
+  const firstName = user.name.split(' ')[0];
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>PLAYER</Text>
-        <Text style={styles.title}>Hi, {firstName}</Text>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>YOUR TEAM</Text>
-          <Text style={styles.big}>{user?.team?.name ?? 'No team yet'}</Text>
-          <Text style={styles.muted}>{leagueNames(user?.team?.leagueIds)}</Text>
-          {user?.team?.homeVenue ? <Text style={styles.muted}>{user.team.homeVenue}</Text> : null}
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>YOUR PROFILE</Text>
-          {loading ? (
-            <Text style={styles.muted}>Loading...</Text>
-          ) : (
-            <View style={styles.grid}>
-              <Detail label="Position" value={positionLabel(profile?.position)} />
-              <Detail label="Height" value={profile?.height ?? '—'} />
-              <Detail label="Gender" value={profile?.gender === 'men' ? "Men's" : profile?.gender === 'women' ? "Women's" : '—'} />
+    <Screen
+      kicker={user.team.name.toUpperCase()}
+      title={`${greeting()}, ${firstName}`}
+      subtitle={leagueNames(user.team.leagueIds)}
+      right={<Avatar name={user.name} size={48} ring />}
+    >
+      <Reveal index={0}>
+        <Card style={styles.me}>
+          <Avatar name={user.name} size={56} />
+          <View style={styles.meText}>
+            <Text style={styles.meName}>{user.name}</Text>
+            <View style={styles.badges}>
+              <Badge label={positionLabel(profile?.position).toUpperCase()} tone="accent" />
+              {profile?.height ? <Badge label={profile.height} tone="neutral" icon="resize" /> : null}
             </View>
-          )}
-        </View>
+          </View>
+        </Card>
+      </Reveal>
 
-        <Text style={styles.label}>UPCOMING GAMES</Text>
-        {upcoming.length === 0 ? (
-          <Text style={styles.body}>No games scheduled. Your team’s schedule appears here once the manager adds games.</Text>
+      <Reveal index={1}>
+        {upcoming[0] ? (
+          <NextGameHero fixture={upcoming[0]} teamName={user.team.name} />
         ) : (
-          upcoming.slice(0, 3).map((f) => <FixtureCard key={f.id} fixture={f} />)
+          <EmptyState icon="calendar" title="No games scheduled" body="Your team’s schedule appears here once the manager adds games." />
         )}
+      </Reveal>
 
-        {results.length > 0 ? (
-          <>
-            <Text style={styles.label}>RECENT RESULTS</Text>
-            {results.slice(0, 3).map((f) => (
-              <FixtureCard key={f.id} fixture={f} />
-            ))}
-          </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
+      <Reveal index={2} style={styles.row}>
+        <StatTile label="TEAM RECORD" value={`${record.wins}-${record.losses}`} tone="accent" />
+        <StatTile label="GAMES" value={String(record.played)} />
+      </Reveal>
 
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.detail}>
-      <Text style={styles.muted}>{label}</Text>
-      <Text style={styles.value}>{value}</Text>
-    </View>
+      {results.length > 0 ? (
+        <>
+          <Reveal index={3}>
+            <SectionTitle title="Recent results" action="My stats" onAction={() => router.push('/performance')} />
+          </Reveal>
+          {results.slice(0, 3).map((f, i) => (
+            <Reveal key={f.id} index={4 + i}>
+              <FixtureCard fixture={f} />
+            </Reveal>
+          ))}
+        </>
+      ) : null}
+
+      {upcoming.length > 1 ? (
+        <>
+          <SectionTitle title="Coming up" />
+          {upcoming.slice(1, 4).map((f, i) => (
+            <Reveal key={f.id} index={7 + i}>
+              <FixtureCard fixture={f} />
+            </Reveal>
+          ))}
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 18, gap: 8 },
-  label: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  big: { color: palette.text, fontSize: 22, fontWeight: '700' },
-  body: { color: palette.text, fontSize: 15, lineHeight: 22 },
-  muted: { color: palette.muted, fontSize: 14 },
-  grid: { flexDirection: 'row', gap: 12 },
-  detail: { flex: 1, gap: 4 },
-  value: { color: palette.text, fontSize: 16, fontWeight: '600' },
+  row: { flexDirection: 'row', gap: 10 },
+  me: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  meText: { flex: 1, gap: 8 },
+  meName: { color: palette.text, fontSize: 18, fontWeight: '800' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

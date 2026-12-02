@@ -1,50 +1,49 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { palette } from '@/constants/palette';
+import { Card, HeroCard, IconBubble, Reveal, Screen, SectionTitle, type IconName, type Tone } from '@/components/kit';
+import { gradients, palette } from '@/constants/palette';
 
-const STATUSES = ['Available', 'Restricted', 'Recovering', 'Unavailable'];
+const STATUSES: { label: string; body: string; icon: IconName; tone: Tone }[] = [
+  { label: 'Available', body: 'Cleared for training and games.', icon: 'checkmark-circle', tone: 'success' },
+  { label: 'Restricted', body: 'Can train with limits set by the doctor.', icon: 'remove-circle', tone: 'warning' },
+  { label: 'Out', body: 'Injured. The doctor sets how long and clears your return.', icon: 'close-circle', tone: 'error' },
+];
 
 export default function PlayerMedical() {
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>MEDICAL STATUS</Text>
-        <Text style={styles.title}>Your availability</Text>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>CURRENT STATUS</Text>
+    <Screen kicker="HEALTH" title="Your availability">
+      <Reveal index={0}>
+        <HeroCard colors={gradients.night}>
+          <IconBubble icon="medkit" tone="info" size={52} />
           <Text style={styles.big}>Not set yet</Text>
           <Text style={styles.body}>
-            Your medical staff set your status after each assessment. Detailed medical notes stay with authorised staff.
+            Your team doctor sets your status after each assessment. Detailed medical notes stay with the doctor.
           </Text>
-        </View>
+        </HeroCard>
+      </Reveal>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>STATUS LEVELS</Text>
-          <View style={styles.row}>
-            {STATUSES.map((status) => (
-              <View key={status} style={styles.chip}>
-                <Text style={styles.chipText}>{status}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      <Reveal index={1}>
+        <SectionTitle title="What each status means" />
+      </Reveal>
+      {STATUSES.map((s, i) => (
+        <Reveal key={s.label} index={2 + i}>
+          <Card style={styles.row}>
+            <IconBubble icon={s.icon} tone={s.tone} />
+            <View style={styles.text}>
+              <Text style={styles.label}>{s.label}</Text>
+              <Text style={styles.body}>{s.body}</Text>
+            </View>
+          </Card>
+        </Reveal>
+      ))}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
-  label: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  big: { color: palette.text, fontSize: 24, fontWeight: '700' },
-  body: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderColor: palette.border, borderWidth: 1, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
-  chipText: { color: palette.muted, fontSize: 13, fontWeight: '600' },
+  big: { color: palette.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
+  body: { color: palette.muted, fontSize: 14, lineHeight: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  text: { flex: 1, gap: 2 },
+  label: { color: palette.text, fontSize: 16, fontWeight: '800' },
 });

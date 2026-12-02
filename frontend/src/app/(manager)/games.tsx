@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator } from 'react-native';
 
 import { FixtureEditor } from '@/components/fixture-editor';
 import { FixtureList } from '@/components/fixture-list';
+import { ErrorText, GradientButton, Screen } from '@/components/kit';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import type { Fixture } from '@/lib/api';
@@ -23,28 +23,23 @@ export default function ManagerFixtures() {
   if (!user) return null;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.kicker}>FIXTURES</Text>
-            <Text style={styles.title}>Schedule</Text>
-          </View>
-          <Pressable onPress={() => openEditor(null)} style={styles.add}>
-            <Text style={styles.addText}>+ Add game</Text>
-          </Pressable>
-        </View>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {fixtures === null && !error ? <Text style={styles.muted}>Loading...</Text> : null}
+    <>
+      <Screen
+        kicker="FIXTURES"
+        title="Schedule"
+        subtitle="Tap a game to edit it or enter the final score."
+        right={<GradientButton label="Add" icon="add" size="md" onPress={() => openEditor(null)} />}
+      >
+        <ErrorText>{error}</ErrorText>
+        {fixtures === null && !error ? <ActivityIndicator color={palette.accent} /> : null}
         {fixtures ? (
           <FixtureList
             fixtures={fixtures}
             onPress={openEditor}
-            emptyText="No games yet. Tap Add game to schedule your first fixture, or to add a game that was already played."
+            emptyText="Tap Add to schedule your first fixture, or to add a game that was already played."
           />
         ) : null}
-      </ScrollView>
+      </Screen>
 
       <FixtureEditor
         visible={open}
@@ -54,18 +49,6 @@ export default function ManagerFixtures() {
         onClose={() => setOpen(false)}
         onSaved={reload}
       />
-    </SafeAreaView>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 24, gap: 16 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  kicker: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  title: { color: palette.text, fontSize: 32, fontWeight: '700' },
-  add: { backgroundColor: palette.text, borderRadius: 12, paddingHorizontal: 16, height: 44, justifyContent: 'center' },
-  addText: { color: palette.inverse, fontSize: 15, fontWeight: '700' },
-  muted: { color: palette.muted, fontSize: 14 },
-  error: { color: palette.error, fontSize: 14 },
-});

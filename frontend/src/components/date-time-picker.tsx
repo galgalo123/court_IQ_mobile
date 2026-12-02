@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Ionicons } from '@/components/kit';
+import { haptics } from '@/lib/haptics';
+
 import { palette } from '@/constants/palette';
 import { formatDay, formatTime, monthTitle } from '@/features/fixtures';
 
@@ -31,10 +34,12 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d:
   }
 
   function pickDay(day: number) {
+    haptics.select();
     onChange(new Date(view.year, view.month, day, value.getHours(), value.getMinutes()));
   }
 
   function pickTime(hours: number, minutes: number) {
+    haptics.select();
     const d = new Date(value);
     d.setHours(hours, minutes, 0, 0);
     onChange(d);
@@ -42,17 +47,20 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d:
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.summary}>
-        {formatDay(value)} · {formatTime(value)}
-      </Text>
+      <View style={styles.summaryRow}>
+        <Ionicons name="calendar" size={18} color={palette.accent} />
+        <Text style={styles.summary}>
+          {formatDay(value)} · {formatTime(value)}
+        </Text>
+      </View>
 
       <View style={styles.monthRow}>
         <Pressable onPress={() => shiftMonth(-1)} style={styles.nav} accessibilityLabel="Previous month">
-          <Text style={styles.navText}>‹</Text>
+          <Ionicons name="chevron-back" size={20} color={palette.text} />
         </Pressable>
         <Text style={styles.month}>{monthTitle(view.year, view.month)}</Text>
         <Pressable onPress={() => shiftMonth(1)} style={styles.nav} accessibilityLabel="Next month">
-          <Text style={styles.navText}>›</Text>
+          <Ionicons name="chevron-forward" size={20} color={palette.text} />
         </Pressable>
       </View>
 
@@ -105,24 +113,24 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (d:
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-  summary: { color: palette.text, fontSize: 16, fontWeight: '700' },
+  wrap: { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1, borderRadius: 22, padding: 14, gap: 10 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: palette.accentSoft, borderRadius: 14, padding: 12 },
+  summary: { color: palette.accent, fontSize: 15, fontWeight: '800' },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  nav: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  navText: { color: palette.text, fontSize: 26 },
-  month: { color: palette.text, fontSize: 15, fontWeight: '700' },
+  nav: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.raised, alignItems: 'center', justifyContent: 'center' },
+  month: { color: palette.text, fontSize: 16, fontWeight: '800' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-  weekday: { color: palette.muted, fontSize: 12, fontWeight: '700', textAlign: 'center', textAlignVertical: 'center' },
-  day: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  today: { borderWidth: 1, borderColor: palette.muted },
-  dayOn: { backgroundColor: palette.text, borderColor: palette.text },
-  dayText: { color: palette.text, fontSize: 14 },
-  dayTextOn: { color: palette.inverse, fontWeight: '700' },
-  label: { color: palette.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: 4 },
+  weekday: { color: palette.faint, fontSize: 12, fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
+  day: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  today: { borderWidth: 1.5, borderColor: palette.accent },
+  dayOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+  dayText: { color: palette.text, fontSize: 14, fontWeight: '600' },
+  dayTextOn: { color: '#fff', fontWeight: '900' },
+  label: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderColor: palette.border, borderWidth: 1, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, minWidth: 48, alignItems: 'center' },
-  chipOn: { backgroundColor: palette.text, borderColor: palette.text },
-  chipText: { color: palette.text, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: palette.inverse },
+  chip: { borderColor: palette.border, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, minWidth: 52, alignItems: 'center', backgroundColor: palette.background },
+  chipOn: { backgroundColor: palette.accentSoft, borderColor: palette.accent },
+  chipText: { color: palette.text, fontSize: 13, fontWeight: '700' },
+  chipTextOn: { color: palette.accent },
 });
