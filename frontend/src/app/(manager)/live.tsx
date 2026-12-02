@@ -59,8 +59,12 @@ function shortName(name: string) {
   return rest.length ? `${first[0]}. ${rest.join(' ')}` : first;
 }
 
+// "Smoke Tigers" -> "ST", "Northside" -> "NOR".
 function abbreviation(name: string) {
-  return name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || 'HOME';
+  const words = name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean);
+  if (words.length === 0) return 'HOME';
+  const short = words.length === 1 ? words[0].slice(0, 3) : words.map((w) => w[0]).join('').slice(0, 3);
+  return short.toUpperCase();
 }
 
 export default function LiveScreen() {
@@ -433,7 +437,8 @@ const styles = StyleSheet.create({
   fouls: { flexDirection: 'row', gap: 2 },
   foul: { width: 5, height: 5, borderRadius: 3 },
 
-  pad: { backgroundColor: palette.surface, borderRadius: 24, borderWidth: 1, borderColor: palette.border, padding: 14, gap: 10 },
+  // borderStyle is explicit because Android keeps the dashed style of the hint box this replaces.
+  pad: { backgroundColor: palette.surface, borderRadius: 24, borderWidth: 1, borderStyle: 'solid', borderColor: palette.border, padding: 14, gap: 10 },
   padHead: { gap: 10, marginBottom: 2 },
   padTitle: { color: palette.text, fontSize: 18, fontWeight: '900' },
   line: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: palette.background, borderRadius: 14, paddingVertical: 8 },
