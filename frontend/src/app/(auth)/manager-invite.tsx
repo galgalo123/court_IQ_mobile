@@ -39,7 +39,8 @@ export default function ManagerInvite() {
         </View>
 
         <Text style={styles.body}>
-          Share this code with players and staff. They enter it under "Join a team". It stays valid for 7 days.
+          Share this code with your players, head coach and team doctor. They enter it under “Join a team”. Everyone
+          uses the same code, and it keeps working until you replace it from the Team tab.
         </Text>
 
         <PrimaryButton label="Open my team" onPress={openTeam} />

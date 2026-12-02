@@ -1,14 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Choice } from '@/components/options';
 import { Field, PrimaryButton } from '@/components/ui';
 import { palette } from '@/constants/palette';
 import { isValidKenyanPhone } from '@/features/phone';
 import { onboarding } from '@/features/onboarding';
-import { ROLE_COPY, STAFF_ROLES, type Role } from '@/features/roles';
 
 export default function ManagerAccount() {
   const [name, setName] = useState('');
@@ -16,7 +14,6 @@ export default function ManagerAccount() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [role, setRole] = useState<Role>('Statistician');
   const [error, setError] = useState('');
 
   function next() {
@@ -33,7 +30,6 @@ export default function ManagerAccount() {
       email: email.trim(),
       phone: phone.trim(),
       password,
-      role,
     };
     router.push('/manager-gender');
   }
@@ -44,7 +40,7 @@ export default function ManagerAccount() {
         <Text style={styles.step}>STEP 1 OF 4 · YOUR ACCOUNT</Text>
         <Text style={styles.title}>Create a team</Text>
         <Text style={styles.body}>
-          You'll be the team manager. You can be a statistician, coach or medical staff member.
+          You’ll be the team manager. You schedule games, record live stats and share the team code with your players, head coach and team doctor.
         </Text>
 
         <Field label="Full name" value={name} onChangeText={setName} autoComplete="name" />
@@ -84,13 +80,6 @@ export default function ManagerAccount() {
           autoComplete="new-password"
         />
 
-        <Text style={styles.label}>I am a</Text>
-        <View style={styles.row}>
-          {STAFF_ROLES.map((item) => (
-            <Choice key={item} label={item} selected={role === item} onPress={() => setRole(item)} />
-          ))}
-        </View>
-        <Text style={styles.body}>{ROLE_COPY[role]}</Text>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <PrimaryButton label="Next" onPress={next} />
@@ -105,7 +94,5 @@ const styles = StyleSheet.create({
   step: { color: palette.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   title: { color: palette.text, fontSize: 30, fontWeight: '700' },
   body: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  label: { color: palette.muted, fontSize: 13, fontWeight: '600' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   error: { color: palette.error, fontSize: 14 },
 });

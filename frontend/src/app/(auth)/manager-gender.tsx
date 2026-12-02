@@ -9,7 +9,7 @@ import { onboarding } from '@/features/onboarding';
 export default function ManagerGender() {
   function choose(gender: 'men' | 'women') {
     // Changing the gender clears any league chosen earlier, since the list depends on it.
-    onboarding.manager = { ...onboarding.manager, gender, leagueId: undefined };
+    onboarding.manager = { ...onboarding.manager, gender, leagueIds: undefined };
     router.push('/manager-league');
   }
 
@@ -17,11 +17,11 @@ export default function ManagerGender() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.step}>STEP 2 OF 4 · YOUR TEAM</Text>
-        <Text style={styles.title}>Men's or women's team?</Text>
-        <Text style={styles.body}>This decides which leagues you can join.</Text>
+        <Text style={styles.title}>Men’s or women’s team?</Text>
+        <Text style={styles.body}>This decides which leagues you can pick.</Text>
 
-        <OptionCard title="Men's team" body="KBF Premier League, Division One and Division Two" onPress={() => choose('men')} />
-        <OptionCard title="Women's team" body="KBF Premier League and Division One" onPress={() => choose('women')} />
+        <OptionCard title="Men's team" body="KBF Premier League, Division One, Division Two, KUSA and more" onPress={() => choose('men')} />
+        <OptionCard title="Women's team" body="KBF Premier League, Division One, KUSA and more" onPress={() => choose('women')} />
       </ScrollView>
     </SafeAreaView>
   );

@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+// A team code. Anyone with the code can join the team until the manager replaces it with a new one.
 @Entity
 @Table(name = "invitations")
 public class Invitation {
@@ -22,23 +23,20 @@ public class Invitation {
     @Column(name = "team_id", nullable = false)
     private Long teamId;
 
-    @Column(name = "expires_at", nullable = false)
-    private Instant expiresAt;
+    @Column(name = "created_at")
+    private Instant createdAt;
 
-    @Column(nullable = false)
-    private boolean used;
-
-    @Column(name = "used_by_user_id")
-    private Long usedByUserId;
+    // When the manager replaced this code. A revoked code can't be used to join.
+    @Column(name = "revoked_at")
+    private Instant revokedAt;
 
     public Invitation() {
     }
 
-    public Invitation(String code, Long teamId, Instant expiresAt) {
+    public Invitation(String code, Long teamId) {
         this.code = code;
         this.teamId = teamId;
-        this.expiresAt = expiresAt;
-        this.used = false;
+        this.createdAt = Instant.now();
     }
 
     public Long getId() { return id; }
@@ -47,15 +45,9 @@ public class Invitation {
 
     public Long getTeamId() { return teamId; }
 
-    public Instant getExpiresAt() { return expiresAt; }
+    public Instant getCreatedAt() { return createdAt; }
 
-    public boolean isUsed() { return used; }
+    public boolean isActive() { return revokedAt == null; }
 
-    public Long getUsedByUserId() { return usedByUserId; }
-
-    // Called when someone redeems the code, so it can't be used again.
-    public void markUsed(Long userId) {
-        this.used = true;
-        this.usedByUserId = userId;
-    }
+    public void revoke() { this.revokedAt = Instant.now(); }
 }

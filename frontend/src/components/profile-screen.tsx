@@ -3,14 +3,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
-import { findLeague } from '@/features/league';
+import { leagueNames } from '@/features/league';
+import { ROLE_LABEL } from '@/features/roles';
 import { positionLabel } from '@/features/profile';
 import { useProfile } from '@/lib/use-profile';
 
 export function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { profile, loading } = useProfile();
-  const league = findLeague(user?.team?.leagueId);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -20,7 +20,7 @@ export function ProfileScreen() {
 
         <View style={styles.card}>
           <Text style={styles.label}>Role</Text>
-          <Text style={styles.value}>{user?.role}</Text>
+          <Text style={styles.value}>{user ? ROLE_LABEL[user.role] : ''}</Text>
           <Text style={styles.label}>Email</Text>
           <Text style={styles.value}>{user?.email}</Text>
         </View>
@@ -28,8 +28,10 @@ export function ProfileScreen() {
         <View style={styles.card}>
           <Text style={styles.label}>Team</Text>
           <Text style={styles.value}>{user?.team?.name ?? 'No team'}</Text>
-          <Text style={styles.label}>League</Text>
-          <Text style={styles.value}>{league?.name ?? '—'}</Text>
+          <Text style={styles.label}>Leagues</Text>
+          <Text style={styles.value}>{leagueNames(user?.team?.leagueIds)}</Text>
+          <Text style={styles.label}>City</Text>
+          <Text style={styles.value}>{[user?.team?.city, user?.team?.country].filter(Boolean).join(', ') || '—'}</Text>
           <Text style={styles.label}>Home venue</Text>
           <Text style={styles.value}>{user?.team?.homeVenue || '—'}</Text>
         </View>

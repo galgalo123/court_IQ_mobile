@@ -1,95 +1,57 @@
 package com.courtiq.backend.team;
 
-import com.courtiq.backend.user.User;
-import com.courtiq.backend.user.UserRepository;
-import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+// The team code. One code per team, shared with everyone who should join. It keeps working until
+// the manager makes a new one, which switches the old one off (for example after it leaks).
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/teams/{teamId}/invitation")
 public class InvitationController {
 
-    // Letters and digits, without the easily confused characters 0, O, 1 and I.
-    private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final int CODE_LENGTH = 8;
-    private static final Duration VALIDITY = Duration.ofDays(7);
-
-    private final SecureRandom random = new SecureRandom();
     private final InvitationRepository invitations;
-    private final TeamMemberRepository memberships;
-    private final UserRepository users;
+    private final TeamAccess access;
 
-    public InvitationController(InvitationRepository invitations, TeamMemberRepository memberships, UserRepository users) {
+    public InvitationController(InvitationRepository invitations, TeamAccess access) {
         this.invitations = invitations;
-        this.memberships = memberships;
-        this.users = users;
+        this.access = access;
     }
 
-    // managerUserId stands in for a login token until authentication is added.
-    public record CreateInvitationRequest(Long managerUserId) {}
+    public record InvitationResponse(String code, Long teamId, Instant createdAt) {}
 
-    public record InvitationResponse(String code, Long teamId, Instant expiresAt) {}
-
-    public record RedeemRequest(String code, Long userId) {}
-
-    public record RedeemResponse(Long teamId, Long userId, boolean manager) {}
-
-    @PostMapping("/teams/{teamId}/invitations")
-    public ResponseEntity<?> create(@PathVariable Long teamId, @RequestBody CreateInvitationRequest request) {
-        if (request.managerUserId() == null) {
-            return ResponseEntity.badRequest().body("managerUserId is required");
+    // The current code, so the manager can share it again at any time.
+    @GetMapping
+    @Transactional
+    public ResponseEntity<?> current(@PathVariable Long teamId, @RequestParam Long userId) {
+        if (!access.isManager(userId, teamId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("only the team manager can see the team code");
         }
-        if (!memberships.existsByUserIdAndTeamIdAndManagerTrue(request.managerUserId(), teamId)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("only the team manager can create invitations");
-        }
-
-        Invitation invitation = invitations.save(new Invitation(newCode(), teamId, Instant.now().plus(VALIDITY)));
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new InvitationResponse(invitation.getCode(), teamId, invitation.getExpiresAt()));
+        Invitation invitation = invitations.findByTeamIdAndRevokedAtIsNull(teamId).stream().findFirst()
+                .orElseGet(() -> invitations.save(new Invitation(InvitationCodes.create(), teamId)));
+        return ResponseEntity.ok(toResponse(invitation));
     }
 
-    @PostMapping("/invitations/redeem")
-    public ResponseEntity<?> redeem(@RequestBody RedeemRequest request) {
-        if (request.code() == null || request.code().isBlank() || request.userId() == null) {
-            return ResponseEntity.badRequest().body("code and userId are required");
+    // Replaces the code. The old one stops working straight away; people already on the team stay.
+    @PostMapping("/reset")
+    @Transactional
+    public ResponseEntity<?> reset(@PathVariable Long teamId, @RequestParam Long userId) {
+        if (!access.isManager(userId, teamId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("only the team manager can change the team code");
         }
-
-        User user = users.findById(request.userId()).orElse(null);
-        if (user == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("user not found");
-        }
-
-        Invitation invitation = invitations.findByCode(request.code().trim().toUpperCase()).orElse(null);
-        if (invitation == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("invitation code not found");
-        }
-        if (Instant.now().isAfter(invitation.getExpiresAt())) {
-            return ResponseEntity.status(HttpStatus.GONE).body("this code has expired");
-        }
-        if (memberships.existsByUserIdAndTeamId(user.getId(), invitation.getTeamId())) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body("you are already a member of this team");
-        }
-
-        // Joins as a regular member. Many people can use the same code, each joins once.
-        memberships.save(new TeamMember(user.getId(), invitation.getTeamId(), false));
-
-        return ResponseEntity.ok(new RedeemResponse(invitation.getTeamId(), user.getId(), false));
+        invitations.findByTeamIdAndRevokedAtIsNull(teamId).forEach(Invitation::revoke);
+        Invitation invitation = invitations.save(new Invitation(InvitationCodes.create(), teamId));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(invitation));
     }
 
-    // Eight random characters from CODE_CHARS, for example "K7QF2M9T".
-    private String newCode() {
-        StringBuilder code = new StringBuilder(CODE_LENGTH);
-        for (int i = 0; i < CODE_LENGTH; i++) {
-            code.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
-        }
-        return code.toString();
+    private static InvitationResponse toResponse(Invitation invitation) {
+        return new InvitationResponse(invitation.getCode(), invitation.getTeamId(), invitation.getCreatedAt());
     }
 }

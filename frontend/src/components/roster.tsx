@@ -3,14 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { palette } from '@/constants/palette';
 import { positionLabel } from '@/features/profile';
+import { APP_ROLE, ROLE_LABEL } from '@/features/roles';
 import { getTeamMembersOnServer, type MemberResult } from '@/lib/api';
 
-const ROLE_LABEL: Record<string, string> = {
-  STATISTICIAN: 'Statistician',
-  PLAYER: 'Player',
-  COACH: 'Coach',
-  MEDICAL: 'Medical',
-};
+function roleLabel(serverRole: string) {
+  const role = APP_ROLE[serverRole];
+  return role ? ROLE_LABEL[role] : serverRole;
+}
 
 // Loads the real team roster from the server.
 export function Roster({ teamId }: { teamId?: string }) {
@@ -37,14 +36,12 @@ export function Roster({ teamId }: { teamId?: string }) {
         <View key={m.userId} style={styles.row}>
           <View style={styles.top}>
             <Text style={styles.name}>{m.name}</Text>
-            {m.manager ? <Text style={styles.tag}>MANAGER</Text> : null}
+            
           </View>
           <Text style={styles.meta}>
-            {ROLE_LABEL[m.role] ?? m.role} · {positionLabel(m.position)}
+            {roleLabel(m.role)}{m.role === 'PLAYER' ? ` · ${positionLabel(m.position)}` : ''}
           </Text>
-          <Text style={styles.meta}>
-            Height {m.height ?? '—'} · {m.gender === 'men' ? "Men's" : m.gender === 'women' ? "Women's" : '—'}
-          </Text>
+          {m.role === 'PLAYER' ? <Text style={styles.meta}>Height {m.height ?? '—'}</Text> : null}
         </View>
       ))}
     </View>

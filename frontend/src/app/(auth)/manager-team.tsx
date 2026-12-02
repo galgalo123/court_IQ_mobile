@@ -6,11 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field, PrimaryButton } from '@/components/ui';
 import { palette } from '@/constants/palette';
 import { onboarding } from '@/features/onboarding';
-import { APP_ROLE, SERVER_ROLE } from '@/features/roles';
 import { registerManagerOnServer, toAppTeam } from '@/lib/api';
 
 export default function ManagerTeam() {
   const [teamName, setTeamName] = useState('');
+  const [country, setCountry] = useState('Kenya');
   const [city, setCity] = useState('');
   const [venue, setVenue] = useState('');
   const [error, setError] = useState('');
@@ -18,7 +18,7 @@ export default function ManagerTeam() {
 
   async function create() {
     const draft = onboarding.manager;
-    if (!draft.name || !draft.email || !draft.phone || !draft.password || !draft.role || !draft.gender || !draft.leagueId) {
+    if (!draft.name || !draft.email || !draft.phone || !draft.password || !draft.gender || !draft.leagueIds?.length) {
       return setError('Some details are missing. Start again from Create a team.');
     }
     if (!teamName.trim()) return setError("Enter your team's name.");
@@ -31,10 +31,10 @@ export default function ManagerTeam() {
         email: draft.email,
         phone: draft.phone,
         password: draft.password,
-        role: SERVER_ROLE[draft.role],
         teamName: teamName.trim(),
         gender: draft.gender,
-        leagueId: draft.leagueId,
+        leagueIds: draft.leagueIds,
+        country: country.trim(),
         city: city.trim(),
         homeVenue: venue.trim(),
       });
@@ -45,7 +45,7 @@ export default function ManagerTeam() {
         user: {
           name: result.name,
           email: result.email,
-          role: APP_ROLE[result.role] ?? 'Statistician',
+          role: 'Manager',
           serverId: result.userId,
           team: toAppTeam(result.team),
         },
@@ -66,8 +66,9 @@ export default function ManagerTeam() {
         <Text style={styles.title}>Team details</Text>
 
         <Field label="Team name *" value={teamName} onChangeText={setTeamName} placeholder="e.g. USIU Tigers" />
-        <Field label="City or county" value={city} onChangeText={setCity} placeholder="e.g. Nairobi" />
-        <Field label="Home venue" value={venue} onChangeText={setVenue} placeholder="e.g. Nyayo National Stadium Gymnasium" />
+        <Field label="Country" value={country} onChangeText={setCountry} />
+        <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Nairobi" />
+        <Field label="Home venue" value={venue} onChangeText={setVenue} placeholder="e.g. USIU-Africa Sports Complex" />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <PrimaryButton label={submitting ? 'Creating team...' : 'Create team'} onPress={create} disabled={submitting} />

@@ -1,11 +1,17 @@
 package com.courtiq.backend.team;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "teams")
@@ -18,13 +24,18 @@ public class Team {
     @Column(nullable = false)
     private String name;
 
-    // "MEN" or "WOMEN"
+    // "men" or "women"
     @Column(nullable = false, length = 10)
     private String gender;
 
-    // The league code from the app, for example "kbf-premier-men"
-    @Column(nullable = false)
-    private String leagueId;
+    // League codes from the app, for example "kbf-premier-men" and "kusa-men".
+    // A team can play in more than one league at the same time.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "team_leagues", joinColumns = @JoinColumn(name = "team_id"))
+    @Column(name = "league_id", nullable = false)
+    private Set<String> leagueIds = new LinkedHashSet<>();
+
+    private String country;
 
     private String city;
 
@@ -34,10 +45,11 @@ public class Team {
     public Team() {
     }
 
-    public Team(String name, String gender, String leagueId, String city, String homeVenue) {
+    public Team(String name, String gender, Set<String> leagueIds, String country, String city, String homeVenue) {
         this.name = name;
         this.gender = gender;
-        this.leagueId = leagueId;
+        this.leagueIds = new LinkedHashSet<>(leagueIds);
+        this.country = country;
         this.city = city;
         this.homeVenue = homeVenue;
     }
@@ -50,8 +62,14 @@ public class Team {
     public String getGender() { return gender; }
     public void setGender(String gender) { this.gender = gender; }
 
-    public String getLeagueId() { return leagueId; }
-    public void setLeagueId(String leagueId) { this.leagueId = leagueId; }
+    public Set<String> getLeagueIds() { return leagueIds; }
+    public void setLeagueIds(Set<String> leagueIds) {
+        this.leagueIds.clear();
+        this.leagueIds.addAll(leagueIds);
+    }
+
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
 
     public String getCity() { return city; }
     public void setCity(String city) { this.city = city; }

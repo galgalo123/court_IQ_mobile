@@ -10,6 +10,8 @@ type AuthValue = {
   user: User | null;
   signIn: (user: User) => void;
   signOut: () => void;
+  // Replaces the team in the session after the manager edits it.
+  updateTeam: (team: Team) => void;
 };
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -23,6 +25,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       user,
       signIn: (next) => setUser(next),
       signOut: () => setUser(null),
+      updateTeam: (team) => setUser((current) => (current ? { ...current, team } : current)),
     }),
     [user],
   );

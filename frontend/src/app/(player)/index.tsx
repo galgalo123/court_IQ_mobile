@@ -3,14 +3,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
-import { findLeague } from '@/features/league';
+import { FixtureCard } from '@/components/fixture-list';
+import { splitFixtures } from '@/features/fixtures';
+import { leagueNames } from '@/features/league';
 import { positionLabel } from '@/features/profile';
+import { useFixtures } from '@/lib/use-fixtures';
 import { useProfile } from '@/lib/use-profile';
 
 export default function PlayerHome() {
   const { user } = useAuth();
   const { profile, loading } = useProfile();
-  const league = findLeague(user?.team?.leagueId);
+  const { fixtures } = useFixtures();
+  const { upcoming, results } = splitFixtures(fixtures ?? []);
   const firstName = user?.name.split(' ')[0] ?? '';
 
   return (
@@ -22,7 +26,7 @@ export default function PlayerHome() {
         <View style={styles.card}>
           <Text style={styles.label}>YOUR TEAM</Text>
           <Text style={styles.big}>{user?.team?.name ?? 'No team yet'}</Text>
-          {league ? <Text style={styles.muted}>{league.name}</Text> : null}
+          <Text style={styles.muted}>{leagueNames(user?.team?.leagueIds)}</Text>
           {user?.team?.homeVenue ? <Text style={styles.muted}>{user.team.homeVenue}</Text> : null}
         </View>
 
@@ -39,10 +43,21 @@ export default function PlayerHome() {
           )}
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>NEXT GAME</Text>
-          <Text style={styles.body}>No fixtures yet. Your team's schedule appears here once the manager adds games.</Text>
-        </View>
+        <Text style={styles.label}>UPCOMING GAMES</Text>
+        {upcoming.length === 0 ? (
+          <Text style={styles.body}>No games scheduled. Your team’s schedule appears here once the manager adds games.</Text>
+        ) : (
+          upcoming.slice(0, 3).map((f) => <FixtureCard key={f.id} fixture={f} />)
+        )}
+
+        {results.length > 0 ? (
+          <>
+            <Text style={styles.label}>RECENT RESULTS</Text>
+            {results.slice(0, 3).map((f) => (
+              <FixtureCard key={f.id} fixture={f} />
+            ))}
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

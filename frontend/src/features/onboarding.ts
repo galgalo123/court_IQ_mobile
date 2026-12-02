@@ -1,15 +1,14 @@
 import type { User } from '@/contexts/auth-context';
-import type { Role } from '@/features/roles';
 
+// Answers collected across the onboarding screens before they're sent to the server.
 export const onboarding: {
   manager: {
     name?: string;
     email?: string;
     phone?: string;
     password?: string;
-    role?: Role;
     gender?: 'men' | 'women';
-    leagueId?: string;
+    leagueIds?: string[];
   };
   join: { code?: string };
   pending: { code: string; user: User } | null;

@@ -21,8 +21,8 @@ function RootStack() {
       <Stack.Protected guard={!user}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={role === 'Statistician'}>
-        <Stack.Screen name="(statistician)" />
+      <Stack.Protected guard={role === 'Manager'}>
+        <Stack.Screen name="(manager)" />
       </Stack.Protected>
       <Stack.Protected guard={role === 'Player'}>
         <Stack.Screen name="(player)" />

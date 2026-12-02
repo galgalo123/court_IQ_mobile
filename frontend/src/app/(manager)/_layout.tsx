@@ -14,7 +14,7 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="games">
-        <NativeTabs.Trigger.Label>Games</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Fixtures</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_today" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="live">
@@ -22,7 +22,7 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Icon sf="stopwatch.fill" md="timer" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="players">
-        <NativeTabs.Trigger.Label>Players</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Team</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="person.3.fill" md="group" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile">

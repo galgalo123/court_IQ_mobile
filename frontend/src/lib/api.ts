@@ -6,9 +6,11 @@ const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8082';
 // Stop waiting after this long, so a dead connection shows an error instead of spinning forever.
 const TIMEOUT_MS = 15000;
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
 // Sends a request and returns the parsed response. Server errors arrive as plain text,
 // so they're thrown with the server's own message.
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const url = `${BASE_URL}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -36,6 +38,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   if (!response.ok) {
     throw new Error(text || `Request failed with status ${response.status}`);
   }
+  if (text === '') return undefined as T;
 
   try {
     return JSON.parse(text) as T;
@@ -47,19 +50,19 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   }
 }
 
-function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return request<T>('POST', path, body);
-}
+const apiGet = <T>(path: string) => request<T>('GET', path);
+const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {});
+const apiPut = <T>(path: string, body: unknown) => request<T>('PUT', path, body);
+const apiDelete = (path: string) => request<void>('DELETE', path);
 
-function apiGet<T>(path: string): Promise<T> {
-  return request<T>('GET', path);
-}
+// ---------- Teams ----------
 
 export type ServerTeam = {
   id: number;
   name: string;
   gender: 'men' | 'women';
-  leagueId: string;
+  leagueIds: string[];
+  country: string | null;
   city: string | null;
   homeVenue: string | null;
 };
@@ -70,11 +73,44 @@ export function toAppTeam(team: ServerTeam): Team {
     id: String(team.id),
     name: team.name,
     gender: team.gender,
-    leagueId: team.leagueId,
+    leagueIds: team.leagueIds ?? [],
+    country: team.country ?? '',
     city: team.city ?? '',
     homeVenue: team.homeVenue ?? '',
   };
 }
+
+export function getTeamOnServer(teamId: number) {
+  return apiGet<ServerTeam>(`/api/teams/${teamId}`);
+}
+
+export type TeamUpdate = {
+  name?: string;
+  leagueIds?: string[];
+  country?: string;
+  city?: string;
+  homeVenue?: string;
+};
+
+// Manager only.
+export function updateTeamOnServer(teamId: string, userId: number, changes: TeamUpdate) {
+  return apiPut<ServerTeam>(`/api/teams/${teamId}`, { userId, ...changes });
+}
+
+// ---------- Team code ----------
+
+export type TeamCode = { code: string; teamId: number; createdAt: string };
+
+// Manager only. The same code works for everyone until the manager replaces it.
+export function getTeamCodeOnServer(teamId: string, userId: number) {
+  return apiGet<TeamCode>(`/api/teams/${teamId}/invitation?userId=${userId}`);
+}
+
+export function resetTeamCodeOnServer(teamId: string, userId: number) {
+  return apiPost<TeamCode>(`/api/teams/${teamId}/invitation/reset?userId=${userId}`);
+}
+
+// ---------- Accounts ----------
 
 export type SignInResult = {
   id: number;
@@ -100,10 +136,10 @@ export type ManagerInput = {
   email: string;
   phone: string;
   password: string;
-  role: string;
   teamName: string;
   gender: string;
-  leagueId: string;
+  leagueIds: string[];
+  country: string;
   city: string;
   homeVenue: string;
 };
@@ -115,7 +151,6 @@ export type ManagerResult = {
   role: string;
   team: ServerTeam;
   code: string;
-  expiresAt: string;
 };
 
 export function registerManagerOnServer(input: ManagerInput) {
@@ -127,7 +162,7 @@ export type CodePreview = {
   reason: string | null;
   teamName: string | null;
   gender: string | null;
-  leagueId: string | null;
+  leagueIds: string[] | null;
 };
 
 export function previewCodeOnServer(code: string) {
@@ -160,10 +195,6 @@ export function joinWithCodeOnServer(input: JoinInput) {
   return apiPost<JoinResult>('/api/onboarding/join', input);
 }
 
-export function getTeamOnServer(teamId: number) {
-  return apiGet<ServerTeam>(`/api/teams/${teamId}`);
-}
-
 export type ProfileResult = {
   id: number;
   name: string;
@@ -191,4 +222,54 @@ export type MemberResult = {
 
 export function getTeamMembersOnServer(teamId: number) {
   return apiGet<MemberResult[]>(`/api/teams/${teamId}/members`);
+}
+
+// ---------- Fixtures ----------
+
+export type HomeAway = 'HOME' | 'AWAY' | 'NEUTRAL';
+export type FixtureStatus = 'SCHEDULED' | 'LIVE' | 'FINAL' | 'POSTPONED' | 'CANCELLED';
+
+export type Fixture = {
+  id: number;
+  teamId: number;
+  leagueId: string;
+  opponent: string;
+  location: string | null;
+  homeAway: HomeAway;
+  startsAt: string; // ISO instant
+  status: FixtureStatus;
+  teamScore: number | null;
+  opponentScore: number | null;
+};
+
+export type FixtureInput = {
+  leagueId: string;
+  opponent: string;
+  location: string;
+  homeAway: HomeAway;
+  startsAt: string;
+};
+
+export function getFixturesOnServer(teamId: string, userId: number) {
+  return apiGet<Fixture[]>(`/api/teams/${teamId}/fixtures?userId=${userId}`);
+}
+
+export function createFixtureOnServer(teamId: string, userId: number, input: FixtureInput) {
+  return apiPost<Fixture>(`/api/teams/${teamId}/fixtures`, { userId, ...input });
+}
+
+export function updateFixtureOnServer(fixtureId: number, userId: number, input: FixtureInput) {
+  return apiPut<Fixture>(`/api/fixtures/${fixtureId}`, { userId, ...input });
+}
+
+export function setFixtureResultOnServer(
+  fixtureId: number,
+  userId: number,
+  result: { status: FixtureStatus; teamScore?: number; opponentScore?: number },
+) {
+  return apiPost<Fixture>(`/api/fixtures/${fixtureId}/result`, { userId, ...result });
+}
+
+export function deleteFixtureOnServer(fixtureId: number, userId: number) {
+  return apiDelete(`/api/fixtures/${fixtureId}?userId=${userId}`);
 }

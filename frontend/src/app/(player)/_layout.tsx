@@ -13,9 +13,9 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="games">
-        <NativeTabs.Trigger.Label>Games</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="calendar" md="calendar_today" />
+      <NativeTabs.Trigger name="team">
+        <NativeTabs.Trigger.Label>Team</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="person.3.fill" md="group" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="performance">
         <NativeTabs.Trigger.Label>Performance</NativeTabs.Trigger.Label>

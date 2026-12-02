@@ -1,5 +1,6 @@
 package com.courtiq.backend.onboarding;
 
+import com.courtiq.backend.league.Leagues;
 import com.courtiq.backend.team.Invitation;
 import com.courtiq.backend.team.InvitationCodes;
 import com.courtiq.backend.team.InvitationRepository;
@@ -7,14 +8,15 @@ import com.courtiq.backend.team.Team;
 import com.courtiq.backend.team.TeamMember;
 import com.courtiq.backend.team.TeamMemberRepository;
 import com.courtiq.backend.team.TeamRepository;
+import com.courtiq.backend.team.TeamView;
 import com.courtiq.backend.user.PhoneNumbers;
 import com.courtiq.backend.user.Position;
 import com.courtiq.backend.user.Role;
 import com.courtiq.backend.user.User;
 import com.courtiq.backend.user.UserRepository;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,9 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/onboarding")
 public class OnboardingController {
 
-    private static final Duration CODE_VALIDITY = Duration.ofDays(7);
     private static final Set<String> GENDERS = Set.of("men", "women");
-    private static final Set<Role> STAFF_ROLES = Set.of(Role.STATISTICIAN, Role.COACH, Role.MEDICAL);
+    // Everyone except the manager joins with the team code. Each team has exactly one manager.
+    private static final Set<Role> JOIN_ROLES = Set.of(Role.PLAYER, Role.COACH, Role.MEDICAL);
     private static final int MIN_HEIGHT_INCHES = 48; // 4 ft 0 in
     private static final int MAX_HEIGHT_INCHES = 96; // 8 ft 0 in
 
@@ -52,21 +54,18 @@ public class OnboardingController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    public record ManagerRequest(String name, String email, String phone, String password, String role,
-                                 String teamName, String gender, String leagueId, String city, String homeVenue) {}
+    public record ManagerRequest(String name, String email, String phone, String password,
+                                 String teamName, String gender, List<String> leagueIds,
+                                 String country, String city, String homeVenue) {}
 
-    public record TeamResponse(Long id, String name, String gender, String leagueId, String city, String homeVenue) {}
-
-    public record ManagerResponse(Long userId, String name, String email, String role, TeamResponse team,
-                                  String code, Instant expiresAt) {}
+    public record ManagerResponse(Long userId, String name, String email, String role, TeamView team, String code) {}
 
     public record JoinRequest(String code, String name, String email, String phone, String password, String role,
                               String gender, String position, Integer heightInches, LocalDate dateOfBirth) {}
 
-    public record JoinResponse(Long userId, String name, String email, String role, boolean approved,
-                               TeamResponse team) {}
+    public record JoinResponse(Long userId, String name, String email, String role, boolean approved, TeamView team) {}
 
-    public record CodePreview(boolean valid, String reason, String teamName, String gender, String leagueId) {}
+    public record CodePreview(boolean valid, String reason, String teamName, String gender, List<String> leagueIds) {}
 
     // Creates the manager's account, their team, their membership and the team code, all at once.
     @PostMapping("/manager")
@@ -75,33 +74,29 @@ public class OnboardingController {
         String problem = accountProblem(r.name(), r.email(), r.phone(), r.password());
         if (problem != null) return badRequest(problem);
 
-        Role role = parseRole(r.role());
-        if (role == null || !STAFF_ROLES.contains(role)) {
-            return badRequest("the team manager must be a Statistician, Coach or Medical staff member");
-        }
         if (isBlank(r.teamName())) return badRequest("team name is required");
         if (!isGender(r.gender())) return badRequest("gender must be men or women");
-        if (isBlank(r.leagueId())) return badRequest("league is required");
+        Set<String> leagueIds = r.leagueIds() == null ? Set.of() : new LinkedHashSet<>(r.leagueIds());
+        String leagueProblem = Leagues.problem(leagueIds, r.gender());
+        if (leagueProblem != null) return badRequest(leagueProblem);
 
         String email = r.email().trim().toLowerCase();
         String phone = PhoneNumbers.normalize(r.phone());
         if (users.existsByEmail(email)) return conflict("an account with this email already exists");
         if (users.existsByPhone(phone)) return conflict("an account with this phone number already exists");
 
-        User user = new User(r.name().trim(), email, phone, passwordEncoder.encode(r.password()), role);
-        user.setApproved(true); // the manager created the team, so nobody needs to approve them
+        User user = new User(r.name().trim(), email, phone, passwordEncoder.encode(r.password()), Role.MANAGER);
         user = users.save(user);
 
-        Team team = teams.save(new Team(r.teamName().trim(), r.gender(), r.leagueId().trim(),
-                blankToNull(r.city()), blankToNull(r.homeVenue())));
+        Team team = teams.save(new Team(r.teamName().trim(), r.gender(), leagueIds,
+                blankToNull(r.country()), blankToNull(r.city()), blankToNull(r.homeVenue())));
         memberships.save(new TeamMember(user.getId(), team.getId(), true));
 
-        Instant expires = Instant.now().plus(CODE_VALIDITY);
-        Invitation invitation = invitations.save(new Invitation(InvitationCodes.create(), team.getId(), expires));
+        Invitation invitation = invitations.save(new Invitation(InvitationCodes.create(), team.getId()));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new ManagerResponse(
-                user.getId(), user.getName(), user.getEmail(), role.name(), toTeam(team),
-                invitation.getCode(), expires));
+                user.getId(), user.getName(), user.getEmail(), Role.MANAGER.name(), TeamView.of(team),
+                invitation.getCode()));
     }
 
     // Shows the team a code belongs to, so the person can confirm it before joining.
@@ -111,14 +106,16 @@ public class OnboardingController {
         if (invitation == null) {
             return ResponseEntity.ok(new CodePreview(false, "team code not found", null, null, null));
         }
-        if (Instant.now().isAfter(invitation.getExpiresAt())) {
-            return ResponseEntity.ok(new CodePreview(false, "this team code has expired", null, null, null));
+        if (!invitation.isActive()) {
+            return ResponseEntity.ok(new CodePreview(false,
+                    "this team code has been replaced. Ask your manager for the new one", null, null, null));
         }
         Team team = teams.findById(invitation.getTeamId()).orElse(null);
         if (team == null) {
             return ResponseEntity.ok(new CodePreview(false, "the team for this code no longer exists", null, null, null));
         }
-        return ResponseEntity.ok(new CodePreview(true, null, team.getName(), team.getGender(), team.getLeagueId()));
+        return ResponseEntity.ok(new CodePreview(true, null, team.getName(), team.getGender(),
+                List.copyOf(team.getLeagueIds())));
     }
 
     // Creates an account and adds it to the team behind the code. Players also save their profile.
@@ -130,11 +127,13 @@ public class OnboardingController {
         if (problem != null) return badRequest(problem);
 
         Role role = parseRole(r.role());
-        if (role == null) return badRequest("role must be STATISTICIAN, PLAYER, COACH or MEDICAL");
+        if (role == null || !JOIN_ROLES.contains(role)) return badRequest("role must be PLAYER, COACH or MEDICAL");
 
         Invitation invitation = invitations.findByCode(r.code().trim().toUpperCase()).orElse(null);
         if (invitation == null) return notFound("team code not found");
-        if (Instant.now().isAfter(invitation.getExpiresAt())) return gone("this team code has expired");
+        if (!invitation.isActive()) return gone("this team code has been replaced. Ask your manager for the new one");
+        Team team = teams.findById(invitation.getTeamId()).orElse(null);
+        if (team == null) return notFound("the team for this code no longer exists");
 
         Position position = null;
         if (role == Role.PLAYER) {
@@ -159,13 +158,10 @@ public class OnboardingController {
             user.updateProfile(r.gender(), position, r.heightInches(), r.dateOfBirth());
         }
         user = users.save(user);
-        memberships.save(new TeamMember(user.getId(), invitation.getTeamId(), false));
-
-        Team team = teams.findById(invitation.getTeamId()).orElse(null);
-        if (team == null) return notFound("the team for this code no longer exists");
+        memberships.save(new TeamMember(user.getId(), team.getId(), false));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new JoinResponse(
-                user.getId(), user.getName(), user.getEmail(), role.name(), user.isApproved(), toTeam(team)));
+                user.getId(), user.getName(), user.getEmail(), role.name(), user.isApproved(), TeamView.of(team)));
     }
 
     private String accountProblem(String name, String email, String phone, String password) {
@@ -198,11 +194,6 @@ public class OnboardingController {
 
     private static boolean isGender(String gender) {
         return gender != null && GENDERS.contains(gender);
-    }
-
-    private static TeamResponse toTeam(Team team) {
-        return new TeamResponse(team.getId(), team.getName(), team.getGender(), team.getLeagueId(),
-                team.getCity(), team.getHomeVenue());
     }
 
     private static ResponseEntity<String> badRequest(String message) {

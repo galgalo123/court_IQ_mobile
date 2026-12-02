@@ -5,14 +5,14 @@ import { Roster } from '@/components/roster';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 
-export default function StatisticianPlayers() {
+export default function PlayerTeam() {
   const { user } = useAuth();
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>PLAYERS</Text>
-        <Text style={styles.title}>Team roster</Text>
+        <Text style={styles.kicker}>MY TEAM</Text>
+        <Text style={styles.title}>{user?.team?.name ?? 'Your team'}</Text>
         <Roster teamId={user?.team?.id} />
       </ScrollView>
     </SafeAreaView>

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Field, PrimaryButton } from '@/components/ui';
 import { palette } from '@/constants/palette';
-import { findLeague } from '@/features/league';
+import { leagueNames } from '@/features/league';
 import { onboarding } from '@/features/onboarding';
 import { previewCodeOnServer, type CodePreview } from '@/lib/api';
 
@@ -37,8 +37,6 @@ export default function JoinCode() {
     router.push('/join-account');
   }
 
-  const league = findLeague(preview?.leagueId ?? undefined);
-
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -60,11 +58,11 @@ export default function JoinCode() {
 
         {preview ? (
           <View style={styles.card}>
-            <Text style={styles.label}>YOU'RE JOINING</Text>
+            <Text style={styles.label}>YOU’RE JOINING</Text>
             <Text style={styles.teamName}>{preview.teamName}</Text>
             <Text style={styles.body}>
               {preview.gender === 'men' ? "Men's team" : "Women's team"}
-              {league ? ` · ${league.name}` : ''}
+              {preview.leagueIds?.length ? ` · ${leagueNames(preview.leagueIds)}` : ''}
             </Text>
             <PrimaryButton label="Continue" onPress={continueJoin} />
           </View>

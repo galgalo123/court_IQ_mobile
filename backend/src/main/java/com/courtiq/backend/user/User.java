@@ -55,14 +55,14 @@ public class User {
     public User() {
     }
 
-    // Players are approved straight away. Staff wait for approval unless they're the team manager.
+    // Players and the manager are approved straight away. Coaches and doctors wait for the manager.
     public User(String name, String email, String phone, String passwordHash, Role role) {
         this.name = name;
         this.email = email;
         this.phone = phone;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.approved = role == Role.PLAYER;
+        this.approved = role == Role.PLAYER || role == Role.MANAGER;
     }
 
     public void updateProfile(String gender, Position position, Integer heightInches, LocalDate dateOfBirth) {

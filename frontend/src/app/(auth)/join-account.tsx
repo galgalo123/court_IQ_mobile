@@ -8,7 +8,7 @@ import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { onboarding } from '@/features/onboarding';
 import { isValidKenyanPhone, normalizePhone } from '@/features/phone';
-import { APP_ROLE, ROLES, ROLE_COPY, SERVER_ROLE, type Role } from '@/features/roles';
+import { APP_ROLE, JOIN_ROLES, ROLE_COPY, ROLE_LABEL, SERVER_ROLE, type Role } from '@/features/roles';
 import { joinWithCodeOnServer, toAppTeam } from '@/lib/api';
 
 const POSITIONS = [
@@ -138,8 +138,8 @@ export default function JoinAccount() {
 
         <Text style={styles.label}>I am a</Text>
         <View style={styles.row}>
-          {ROLES.map((item) => (
-            <Choice key={item} label={item} selected={role === item} onPress={() => setRole(item)} />
+          {JOIN_ROLES.map((item) => (
+            <Choice key={item} label={ROLE_LABEL[item]} selected={role === item} onPress={() => setRole(item)} />
           ))}
         </View>
         <Text style={styles.body}>{ROLE_COPY[role]}</Text>
@@ -174,7 +174,7 @@ export default function JoinAccount() {
           </>
         ) : (
           <Text style={styles.body}>
-            Staff accounts need approval from the team manager. Preview access is open for now.
+            Your team manager will confirm your role. Until then you can look around.
           </Text>
         )}
 
