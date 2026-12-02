@@ -42,7 +42,8 @@ public class LineupController {
 
     public record LineupRequest(Long userId, List<LineupEntry> players) {}
 
-    public record LineupPlayer(Long rosterPlayerId, String name, String position, int jersey, boolean starter) {}
+    // userId is the player's account, if they have one, so the app can highlight "you" in a box score.
+    public record LineupPlayer(Long rosterPlayerId, String name, String position, int jersey, boolean starter, Long userId) {}
 
     @GetMapping("/api/fixtures/{id}/lineup")
     public ResponseEntity<?> get(@PathVariable Long id, @RequestParam Long userId) {
@@ -93,7 +94,7 @@ public class LineupController {
         return lineups.findByFixtureId(fixtureId).stream()
                 .map(l -> roster.findById(l.getRosterPlayerId())
                         .map(p -> new LineupPlayer(p.getId(), p.getName(),
-                                p.getPosition() == null ? null : p.getPosition().name(), l.getJersey(), l.isStarter()))
+                                p.getPosition() == null ? null : p.getPosition().name(), l.getJersey(), l.isStarter(), p.getUserId()))
                         .orElse(null))
                 .filter(java.util.Objects::nonNull)
                 .sorted((a, b) -> a.starter() == b.starter() ? Integer.compare(a.jersey(), b.jersey()) : a.starter() ? -1 : 1)

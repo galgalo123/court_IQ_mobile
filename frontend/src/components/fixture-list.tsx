@@ -6,11 +6,13 @@ import { palette } from '@/constants/palette';
 import { formatTime, HOME_AWAY_LABEL, resultLabel, splitFixtures } from '@/features/fixtures';
 import { leagueName } from '@/features/league';
 import type { Fixture } from '@/lib/api';
+import { hasGameView, openGame } from '@/lib/navigation';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-export function FixtureCard({ fixture, onPress }: { fixture: Fixture; onPress?: () => void }) {
+export function FixtureCard({ fixture, onPress: onPressProp }: { fixture: Fixture; onPress?: () => void }) {
+  const onPress = onPressProp ?? (hasGameView(fixture) ? () => openGame(fixture.id) : undefined);
   const d = new Date(fixture.startsAt);
   const result = resultLabel(fixture);
   const outcome = result?.[0];

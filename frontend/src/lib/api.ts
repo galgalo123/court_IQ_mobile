@@ -1,7 +1,16 @@
+import Constants from 'expo-constants';
+
 import type { Team } from '@/features/team';
 
-// The backend address. Set EXPO_PUBLIC_API_URL in frontend/.env.
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8082';
+// The backend address. During development the backend runs on the same computer as the Expo server, so
+// by default the app uses that computer's address with port 8082. This keeps working when the computer
+// changes Wi-Fi network. Set EXPO_PUBLIC_API_URL in frontend/.env only to point somewhere else.
+function devServerBackend(): string {
+  const host = Constants.expoConfig?.hostUri?.split(':')[0];
+  return host ? `http://${host}:8082` : 'http://localhost:8082';
+}
+
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || devServerBackend();
 
 // Stop waiting after this long, so a dead connection shows an error instead of spinning forever.
 const TIMEOUT_MS = 15000;
@@ -28,7 +37,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     throw new Error(
       aborted
         ? `The server at ${BASE_URL} did not reply within 15 seconds. Check that the backend window is still running.`
-        : `Could not reach the server at ${BASE_URL}. Check that the backend is running and the address in frontend/.env is correct.`,
+        : `Could not reach the server at ${BASE_URL}. Check that the backend is running on your computer and that this phone is on the same Wi-Fi.`,
     );
   } finally {
     clearTimeout(timer);
@@ -317,6 +326,7 @@ export type LineupPlayer = {
   position: string | null;
   jersey: number;
   starter: boolean;
+  userId?: number | null; // the player's account, if they have one
 };
 
 export type LineupEntry = { rosterPlayerId: number; jersey: number; starter: boolean };

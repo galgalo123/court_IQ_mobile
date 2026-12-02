@@ -49,6 +49,10 @@ function RootStack() {
       <Stack.Protected guard={role === 'Medical'}>
         <Stack.Screen name="(medical)" />
       </Stack.Protected>
+      {/* A game's live score and box score, opened from any role's tabs. */}
+      <Stack.Protected guard={!!user}>
+        <Stack.Screen name="game/[id]" options={{ animation: 'slide_from_right' }} />
+      </Stack.Protected>
     </Stack>
   );
 }

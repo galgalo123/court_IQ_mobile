@@ -20,6 +20,7 @@ import {
   type HomeAway,
 } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
+import { hasGameView, openGame } from '@/lib/navigation';
 
 const HOME_AWAY: { value: HomeAway; label: string }[] = [
   { value: 'HOME', label: 'Home' },
@@ -144,6 +145,17 @@ function EditorForm({ fixture, team, userId, onClose, onSaved }: EditorProps) {
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {fixture && hasGameView(fixture) ? (
+            <GhostButton
+              label={fixture.status === 'LIVE' ? 'Watch live score' : 'View box score'}
+              icon="stats-chart"
+              tone="accent"
+              onPress={() => {
+                onClose();
+                openGame(fixture.id);
+              }}
+            />
+          ) : null}
           <Field label="Opponent" icon="shield-half-outline" value={opponent} onChangeText={setOpponent} placeholder="e.g. Ulinzi Warriors" />
 
           <Text style={styles.label}>League</Text>

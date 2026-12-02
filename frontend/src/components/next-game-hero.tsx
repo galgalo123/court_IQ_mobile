@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Avatar, Badge, HeroCard, Ionicons } from '@/components/kit';
+import { Avatar, Badge, GradientButton, HeroCard, Ionicons } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
 import { formatWhen, HOME_AWAY_LABEL } from '@/features/fixtures';
 import { leagueName } from '@/features/league';
 import type { Fixture } from '@/lib/api';
+import { openGame } from '@/lib/navigation';
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -74,7 +75,13 @@ export function NextGameHero({ fixture, teamName, action }: { fixture: Fixture; 
         </Text>
       </View>
 
-      {action ? <View style={styles.action}>{action}</View> : null}
+      {action ? (
+        <View style={styles.action}>{action}</View>
+      ) : live ? (
+        <View style={styles.action}>
+          <GradientButton label="Watch live" icon="eye" onPress={() => openGame(fixture.id)} />
+        </View>
+      ) : null}
     </HeroCard>
   );
 }
