@@ -1,47 +1,117 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { GrowingBars, Meter } from '@/components/bars';
-import { Card, EmptyState, HeroCard, Reveal, Screen, SectionTitle, StatTile } from '@/components/kit';
-import { SampleBanner } from '@/components/sample-banner';
+import { GameLogRow } from '@/components/game-log-row';
+import { Card, EmptyState, ErrorText, HeroCard, Reveal, Screen, SectionTitle, Segmented, StatTile } from '@/components/kit';
 import { palette } from '@/constants/palette';
-import { SAMPLE_LAST_FIVE, SAMPLE_SEASON, SHOW_SAMPLE_DATA } from '@/features/sample';
+import { trueShooting } from '@/features/game/boxscore';
+import {
+  avg,
+  avgMinutes,
+  pctValue,
+  rebounds,
+  seasonHigh,
+  shortName,
+  signed,
+  STAT_LABEL,
+  statOf,
+  type PlayerSeason,
+  type StatKey,
+} from '@/features/season';
+import { openGame } from '@/lib/navigation';
+import { useSeason } from '@/lib/use-season';
 
+const CHART_GAMES = 8;
+
+// A player's own season, built from every game the team recorded live.
 export default function PlayerPerformance() {
-  if (!SHOW_SAMPLE_DATA) {
+  const { summary, error } = useSeason();
+
+  if (!summary) {
     return (
       <Screen kicker="STATS" title="Your season">
-        <EmptyState icon="stats-chart" title="No games recorded yet" body="Your numbers fill in here automatically after your team records a game live." />
+        <ErrorText>{error}</ErrorText>
+        {!error ? <ActivityIndicator color={palette.accent} /> : null}
       </Screen>
     );
   }
 
+  if (!summary.me) {
+    const noGames = summary.games.length === 0;
+    return (
+      <Screen kicker="STATS" title="Your season">
+        <ErrorText>{error}</ErrorText>
+        <EmptyState
+          icon="stats-chart"
+          title={noGames ? 'No games recorded yet' : 'No minutes yet'}
+          body={
+            noGames
+              ? 'Your numbers fill in here automatically after your team records a game live.'
+              : 'Once you get on court in a recorded game, your averages show up here. If you have played, ask your manager to check your phone number on the roster.'
+          }
+        />
+      </Screen>
+    );
+  }
+
+  return <MySeason me={summary.me} teamGames={summary.games.length} error={error} />;
+}
+
+function MySeason({ me, teamGames, error }: { me: PlayerSeason; teamGames: number; error: string }) {
+  const [stat, setStat] = useState<StatKey>('pts');
+  const t = me.totals;
+  const gp = me.gp;
+
+  // How the last three games compare with the season, once there are enough games to say.
+  const recent = me.games.slice(-3);
+  const trend = gp >= 4 ? recent.reduce((s, g) => s + g.pts, 0) / recent.length - t.pts / gp : null;
+
+  const chart = me.games.slice(-CHART_GAMES);
+  const highs = (['pts', 'reb', 'ast'] as StatKey[])
+    .map((k) => ({ key: k, game: seasonHigh(me, k) }))
+    .filter((h) => h.game !== null);
+
   return (
-    <Screen kicker="STATS" title="Your season">
-      <SampleBanner />
+    <Screen kicker={`STATS · ${gp} OF ${teamGames} GAMES`} title="Your season">
+      <ErrorText>{error}</ErrorText>
 
       <Reveal index={0}>
         <HeroCard>
           <Text style={styles.heroLabel}>POINTS PER GAME</Text>
           <View style={styles.heroRow}>
-            <Text style={styles.heroValue}>{SAMPLE_SEASON.ppg}</Text>
-            <View style={styles.trendPill}>
-              <Text style={styles.trendText}>▲ {SAMPLE_SEASON.pm}</Text>
-            </View>
+            <Text style={styles.heroValue}>{avg(t.pts, gp)}</Text>
+            {trend !== null ? (
+              <View style={[styles.trendPill, trend < 0 && styles.trendDown]}>
+                <Text style={[styles.trendText, trend < 0 && styles.trendTextDown]}>
+                  {trend >= 0 ? '▲' : '▼'} {Math.abs(trend).toFixed(1)} last 3
+                </Text>
+              </View>
+            ) : null}
           </View>
           <View style={styles.row}>
-            <Mini label="REB" value={SAMPLE_SEASON.rpg} />
-            <Mini label="AST" value={SAMPLE_SEASON.apg} />
-            <Mini label="MIN" value={SAMPLE_SEASON.min} />
+            <Mini label="REB" value={avg(rebounds(t), gp)} />
+            <Mini label="AST" value={avg(t.ast, gp)} />
+            <Mini label="MIN" value={avgMinutes(t.min, gp)} />
           </View>
         </HeroCard>
       </Reveal>
 
       <Reveal index={1}>
-        <SectionTitle title="Last five games" />
+        <SectionTitle title={chart.length < me.games.length ? `Last ${chart.length} games` : 'Game by game'} />
       </Reveal>
       <Reveal index={2}>
-        <Card>
-          <GrowingBars values={SAMPLE_LAST_FIVE} labels={SAMPLE_LAST_FIVE.map((_, i) => `G${i + 1}`)} />
+        <Card style={styles.chartCard}>
+          <Segmented
+            value={stat}
+            onChange={setStat}
+            options={(['pts', 'reb', 'ast'] as StatKey[]).map((k) => ({ value: k, label: STAT_LABEL[k] }))}
+          />
+          <GrowingBars
+            key={stat}
+            values={chart.map((g) => statOf(g, stat))}
+            labels={chart.map((g) => shortName(g.opponent))}
+          />
         </Card>
       </Reveal>
 
@@ -50,16 +120,49 @@ export default function PlayerPerformance() {
       </Reveal>
       <Reveal index={4}>
         <Card style={styles.meters}>
-          <Meter label="Field goals" value={parseInt(SAMPLE_SEASON.fg, 10)} />
-          <Meter label="Three-pointers" value={parseInt(SAMPLE_SEASON.tp, 10)} />
-          <Meter label="Free throws" value={parseInt(SAMPLE_SEASON.ft, 10)} />
+          <Meter label="Field goals" value={pctValue(t.fgm, t.fga)} sub={`${t.fgm}/${t.fga}`} />
+          <Meter label="Three-pointers" value={pctValue(t.tpm, t.tpa)} sub={`${t.tpm}/${t.tpa}`} />
+          <Meter label="Free throws" value={pctValue(t.ftm, t.fta)} sub={`${t.ftm}/${t.fta}`} />
         </Card>
       </Reveal>
 
       <Reveal index={5} style={styles.row}>
-        <StatTile label="PLUS/MINUS" value={SAMPLE_SEASON.pm} tone="success" />
-        <StatTile label="MINUTES" value={SAMPLE_SEASON.min} />
+        <StatTile label="TRUE SHOOTING" value={trueShooting(t)} />
+        <StatTile label="PLUS/MINUS" value={signed(t.plusMinus / gp)} tone={t.plusMinus >= 0 ? 'success' : 'error'} sub="per game" />
       </Reveal>
+      <Reveal index={6} style={styles.row}>
+        <StatTile label="STEALS" value={avg(t.stl, gp)} />
+        <StatTile label="BLOCKS" value={avg(t.blk, gp)} />
+        <StatTile label="TURNOVERS" value={avg(t.tov, gp)} />
+      </Reveal>
+
+      {highs.length > 0 ? (
+        <>
+          <Reveal index={7}>
+            <SectionTitle title="Season highs" />
+          </Reveal>
+          <Reveal index={8} style={styles.row}>
+            {highs.map((h) => (
+              <StatTile
+                key={h.key}
+                label={STAT_LABEL[h.key].toUpperCase()}
+                value={String(statOf(h.game!, h.key))}
+                sub={`vs ${shortName(h.game!.opponent)}`}
+                tone="accent"
+              />
+            ))}
+          </Reveal>
+        </>
+      ) : null}
+
+      <Reveal index={9}>
+        <SectionTitle title="Game log" />
+      </Reveal>
+      {[...me.games].reverse().map((g, i) => (
+        <Reveal key={g.fixtureId} index={10 + i}>
+          <GameLogRow game={g} onPress={() => openGame(g.fixtureId)} />
+        </Reveal>
+      ))}
     </Screen>
   );
 }
@@ -79,9 +182,12 @@ const styles = StyleSheet.create({
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroValue: { color: palette.text, fontSize: 64, fontWeight: '900', letterSpacing: -2, fontVariant: ['tabular-nums'] },
   trendPill: { backgroundColor: palette.successSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  trendDown: { backgroundColor: palette.errorSoft },
   trendText: { color: palette.success, fontSize: 13, fontWeight: '800' },
+  trendTextDown: { color: palette.error },
   mini: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 16, padding: 12, alignItems: 'center' },
-  miniValue: { color: palette.text, fontSize: 22, fontWeight: '900' },
+  miniValue: { color: palette.text, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   miniLabel: { color: palette.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  chartCard: { gap: 16 },
   meters: { gap: 18 },
 });

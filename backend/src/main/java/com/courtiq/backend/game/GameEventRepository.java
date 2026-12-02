@@ -8,5 +8,9 @@ public interface GameEventRepository extends JpaRepository<GameEvent, Long> {
 
     List<GameEvent> findByFixtureIdOrderBySeqAscIdAsc(Long fixtureId);
 
+    List<GameEvent> findByFixtureIdInOrderBySeqAscIdAsc(Collection<Long> fixtureIds);
+
+    void deleteByFixtureId(Long fixtureId);
+
     List<GameEvent> findByClientIdIn(Collection<String> clientIds);
 }

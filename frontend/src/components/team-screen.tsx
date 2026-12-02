@@ -1,7 +1,9 @@
-import { StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Reveal, Screen } from '@/components/kit';
+import { Badge, Card, IconBubble, Ionicons, Reveal, Screen } from '@/components/kit';
 import { Roster } from '@/components/roster';
+import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { leagueName } from '@/features/league';
 
@@ -18,6 +20,16 @@ export function TeamScreen() {
           <Badge key={id} label={leagueName(id).toUpperCase()} tone="accent" icon="trophy" />
         ))}
       </Reveal>
+      <Reveal index={1}>
+        <Card style={styles.link} onPress={() => router.push('/season')}>
+          <IconBubble icon="analytics" tone="violet" />
+          <View style={styles.flex}>
+            <Text style={styles.linkTitle}>Season stats</Text>
+            <Text style={styles.linkBody}>Record, leaders and every player’s averages</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={palette.faint} />
+        </Card>
+      </Reveal>
       <Roster teamId={team.id} />
     </Screen>
   );
@@ -25,4 +37,8 @@ export function TeamScreen() {
 
 const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  flex: { flex: 1 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  linkTitle: { color: palette.text, fontSize: 16, fontWeight: '800' },
+  linkBody: { color: palette.muted, fontSize: 13 },
 });

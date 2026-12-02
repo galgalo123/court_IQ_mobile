@@ -173,7 +173,7 @@ public class GameEventController {
         return null;
     }
 
-    private static EventView view(GameEvent e) {
+    static EventView view(GameEvent e) {
         return new EventView(e.getClientId(), e.getSeq(), e.getType(), e.getTeam(), e.getPlayerId(),
                 e.getOtherPlayerId(), e.getRefClientId(), e.getPeriod(), e.getClockSeconds(), e.getRecordedAt());
     }

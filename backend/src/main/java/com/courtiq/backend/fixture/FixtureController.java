@@ -1,5 +1,7 @@
 package com.courtiq.backend.fixture;
 
+import com.courtiq.backend.game.GameEventRepository;
+import com.courtiq.backend.roster.GameLineupRepository;
 import com.courtiq.backend.team.Team;
 import com.courtiq.backend.team.TeamAccess;
 import com.courtiq.backend.team.TeamRepository;
@@ -26,11 +28,16 @@ public class FixtureController {
     private final FixtureRepository fixtures;
     private final TeamRepository teams;
     private final TeamAccess access;
+    private final GameEventRepository events;
+    private final GameLineupRepository lineups;
 
-    public FixtureController(FixtureRepository fixtures, TeamRepository teams, TeamAccess access) {
+    public FixtureController(FixtureRepository fixtures, TeamRepository teams, TeamAccess access,
+                             GameEventRepository events, GameLineupRepository lineups) {
         this.fixtures = fixtures;
         this.teams = teams;
         this.access = access;
+        this.events = events;
+        this.lineups = lineups;
     }
 
     // startsAt is an ISO-8601 instant, for example "2026-12-12T15:30:00Z".
@@ -118,6 +125,9 @@ public class FixtureController {
         Fixture fixture = fixtures.findById(id).orElse(null);
         if (fixture == null) return notFound("game not found");
         if (!access.isManager(userId, fixture.getTeamId())) return forbidden();
+        // The game's recorded events and line-up go with it, so they can't turn up in season stats.
+        events.deleteByFixtureId(id);
+        lineups.deleteByFixtureId(id);
         fixtures.delete(fixture);
         return ResponseEntity.noContent().build();
     }

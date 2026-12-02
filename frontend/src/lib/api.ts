@@ -379,6 +379,28 @@ export function getGameLogOnServer(fixtureId: number, userId: number) {
   return apiGet<GameLog>(`/api/fixtures/${fixtureId}/events?userId=${userId}`);
 }
 
+// ---------- Season ----------
+
+export type SeasonPlayer = { id: number; name: string; position: string | null; jersey: number | null; active: boolean };
+
+export type SeasonGame = {
+  fixtureId: number;
+  opponent: string;
+  leagueId: string;
+  homeAway: HomeAway | null;
+  startsAt: string;
+  teamScore: number;
+  opponentScore: number;
+  events: ServerGameEvent[];
+};
+
+export type Season = { myRosterPlayerId: number | null; players: SeasonPlayer[]; games: SeasonGame[] };
+
+// Every finished game the team recorded live, with its event log.
+export function getSeasonOnServer(teamId: string, userId: number) {
+  return apiGet<Season>(`/api/teams/${teamId}/season?userId=${userId}`);
+}
+
 // ---------- Medical ----------
 
 export type InjuryStatus = 'OUT' | 'RECOVERING' | 'RESTRICTED' | 'CLEARED';

@@ -38,6 +38,42 @@ function Bar({ value, ratio, index, height, label, highlight }: { value: number;
   );
 }
 
+// Win and loss margins game by game: green bars rise for wins, red bars drop for losses.
+export function MarginBars({ margins, labels, height = 70 }: { margins: number[]; labels: string[]; height?: number }) {
+  const max = Math.max(1, ...margins.map((m) => Math.abs(m)));
+  return (
+    <View style={styles.marginChart}>
+      {margins.map((m, i) => (
+        <MarginBar key={i} margin={m} ratio={Math.abs(m) / max} index={i} height={height} label={labels[i]} />
+      ))}
+    </View>
+  );
+}
+
+function MarginBar({ margin, ratio, index, height, label }: { margin: number; ratio: number; index: number; height: number; label: string }) {
+  const grow = useSharedValue(0);
+  useEffect(() => {
+    grow.set(withDelay(150 + index * 70, withSpring(ratio, { damping: 14, stiffness: 120 })));
+  }, [grow, ratio, index]);
+  const animated = useAnimatedStyle(() => ({ height: Math.max(4, grow.value * height) }));
+  const win = margin > 0;
+  const color = win ? palette.success : margin < 0 ? palette.error : palette.muted;
+
+  return (
+    <View style={styles.col}>
+      <View style={[styles.half, { height }]}>
+        {win ? <Animated.View style={[styles.marginBar, styles.up, { backgroundColor: color }, animated]} /> : null}
+      </View>
+      <View style={styles.axis} />
+      <View style={[styles.half, styles.halfDown, { height }]}>
+        {!win ? <Animated.View style={[styles.marginBar, styles.down, { backgroundColor: color }, animated]} /> : null}
+      </View>
+      <Text style={[styles.marginValue, { color }]}>{margin > 0 ? `+${margin}` : margin}</Text>
+      <Text style={styles.label}>{label}</Text>
+    </View>
+  );
+}
+
 // A horizontal meter for percentages like FG%.
 export function Meter({ label, value, sub }: { label: string; value: number; sub?: string }) {
   const fill = useSharedValue(0);
@@ -71,6 +107,14 @@ const styles = StyleSheet.create({
   value: { color: palette.muted, fontSize: 13, fontWeight: '800' },
   valueHi: { color: palette.accent },
   label: { color: palette.faint, fontSize: 11, fontWeight: '800' },
+  marginChart: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  half: { width: '100%', justifyContent: 'flex-end' },
+  halfDown: { justifyContent: 'flex-start' },
+  axis: { width: '100%', height: 1, backgroundColor: palette.borderStrong },
+  marginBar: { width: '100%' },
+  up: { borderTopLeftRadius: 8, borderTopRightRadius: 8 },
+  down: { borderBottomLeftRadius: 8, borderBottomRightRadius: 8 },
+  marginValue: { fontSize: 12, fontWeight: '900', marginTop: 4, fontVariant: ['tabular-nums'] },
   meter: { gap: 8 },
   meterTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   meterLabel: { color: palette.muted, fontSize: 13, fontWeight: '700' },

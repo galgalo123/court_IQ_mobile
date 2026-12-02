@@ -1,5 +1,5 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { TeamSeasonScreen } from '@/components/team-season';
 
-export default function Screen() {
-  return <PlaceholderScreen kicker="COACH" title="Analytics" body="Scoring trend, player comparison and shooting breakdown." icon="analytics" />;
+export default function CoachAnalytics() {
+  return <TeamSeasonScreen kicker="COACH · ANALYTICS" />;
 }

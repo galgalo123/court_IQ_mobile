@@ -22,10 +22,10 @@ import { greeting, seasonRecord, splitFixtures } from '@/features/fixtures';
 import { leagueNames } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
 
-const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/live' | '/players' }[] = [
+const ACTIONS: { icon: IconName; label: string; tone: Tone; href: '/games' | '/live' | '/players' | '/season' }[] = [
   { icon: 'add-circle', label: 'Add game', tone: 'accent', href: '/games' },
   { icon: 'radio-button-on', label: 'Go live', tone: 'error', href: '/live' },
-  { icon: 'key', label: 'Team code', tone: 'violet', href: '/players' },
+  { icon: 'analytics', label: 'Stats', tone: 'violet', href: '/season' },
   { icon: 'people', label: 'Roster', tone: 'info', href: '/players' },
 ];
 
