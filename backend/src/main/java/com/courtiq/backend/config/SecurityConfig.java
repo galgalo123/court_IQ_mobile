@@ -2,7 +2,9 @@ package com.courtiq.backend.config;
 
 import com.courtiq.backend.auth.Sessions;
 import com.courtiq.backend.auth.TokenFilter;
+import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -38,18 +40,18 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/sign-in", "/api/auth/reset-password").permitAll()
-                .requestMatchers("/api/onboarding/**", "/error").permitAll()
+                .requestMatchers("/api/onboarding/**", "/api/health", "/error").permitAll()
                 .anyRequest().authenticated());
         return http.build();
     }
 
-    // Lets the web version of the app (served by Expo on this computer or the local network) call the API.
-    // Phones running the app don't need this; browsers do. Development only: tighten before going live.
+    // Lets web pages call the API from a browser: during development the web version of the app served by
+    // Expo on this computer or the local network. Phones running the app don't need this. On a live server
+    // the CORS_ORIGINS setting narrows it to the real site (or to none).
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(@Value("${courtiq.cors-origins:}") String origins) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(
-                "http://localhost:*", "http://127.0.0.1:*", "http://192.168.*.*:*", "http://10.*.*.*:*", "http://172.*.*.*:*"));
+        config.setAllowedOriginPatterns(Arrays.stream(origins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

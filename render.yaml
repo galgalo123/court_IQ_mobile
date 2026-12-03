@@ -1,0 +1,21 @@
+# Render blueprint for the CourtIQ backend (https://render.com). In the Render dashboard choose
+# New > Blueprint, pick this repository, then fill in the secret values it asks for.
+# See DEPLOYMENT.md for the full steps.
+services:
+  - type: web
+    name: courtiq-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free            # sleeps when idle; the Starter plan keeps it awake
+    healthCheckPath: /api/health
+    autoDeploy: true      # every push to the branch redeploys
+    envVars:
+      - key: DB_URL       # jdbc:postgresql://HOST:5432/DATABASE?sslmode=require
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS # leave empty: the phone apps don't need it
+        value: ""

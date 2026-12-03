@@ -17,6 +17,11 @@ class AuthAndAccessTests extends ApiTestSupport {
     }
 
     @Test
+    void healthCheckIsPublic() throws Exception {
+        assertThat(get("/api/health", null).status()).isEqualTo(200);
+    }
+
+    @Test
     void signInWithPhoneInAnyFormatReturnsATokenAndTheTeam() throws Exception {
         Account m = manager();
         String international = "+254" + m.phone().substring(1);
