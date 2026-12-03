@@ -489,7 +489,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
   screenCourt: { top: -40, height: 380, transform: [{ scale: 1.25 }] },
-  content: { padding: 20, paddingBottom: 40, gap: 14 },
+  // iOS shows a floating tab bar over the bottom of every tab, so leave room for it there.
+  content: { padding: 20, paddingBottom: Platform.OS === 'ios' ? 120 : 40, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 6, marginTop: 4 },
   headerText: { flex: 1, gap: 4 },
   kicker: { color: palette.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.6 },

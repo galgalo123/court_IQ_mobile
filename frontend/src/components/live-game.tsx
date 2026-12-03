@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, SlideOutDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -578,7 +578,9 @@ export function LiveGame({
         </ScrollView>
       </SafeAreaView>
 
-      {/* Assist sheet: teammates of the shooter who are on court */}
+      {/* Assist sheet: teammates of the shooter who are on court. It opens in a Modal so it sits above
+          the floating tab bar on iOS, which otherwise covers the bottom of the screen. */}
+      <Modal visible={!!pendingShot} transparent animationType="none" statusBarTranslucent onRequestClose={actions.skipAssist}>
       {pendingShot ? (
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.scrim}>
           <Animated.View entering={SlideInDown.springify().damping(18)} exiting={SlideOutDown.duration(180)} style={styles.sheet}>
@@ -610,17 +612,21 @@ export function LiveGame({
           </Animated.View>
         </Animated.View>
       ) : null}
+      </Modal>
 
-      {adding ? (
-        <AddOpponentSheet
-          opponentName={opponentName}
-          taken={state.oppRoster.map((p) => p.jersey)}
-          onAdd={addOpponent}
-          onClose={() => setAdding(false)}
-        />
-      ) : null}
+      <Modal visible={adding} transparent animationType="none" statusBarTranslucent onRequestClose={() => setAdding(false)}>
+        {adding ? (
+          <AddOpponentSheet
+            opponentName={opponentName}
+            taken={state.oppRoster.map((p) => p.jersey)}
+            onAdd={addOpponent}
+            onClose={() => setAdding(false)}
+          />
+        ) : null}
+      </Modal>
 
-      {/* Final score once the game has ended */}
+      {/* Final score once the game has ended (in a Modal too, so Done is never under the tab bar) */}
+      <Modal visible={state.ended} transparent animationType="none" statusBarTranslucent onRequestClose={onExit}>
       {state.ended ? (
         <Animated.View entering={FadeIn.duration(250)} style={styles.final}>
           <Text style={styles.finalKicker}>FINAL</Text>
@@ -641,6 +647,7 @@ export function LiveGame({
           </PressableScale>
         </Animated.View>
       ) : null}
+      </Modal>
     </View>
   );
 }
@@ -966,7 +973,8 @@ const styles = StyleSheet.create({
   eventWhat: { color: palette.muted, fontSize: 12 },
   eventPts: { color: palette.success, fontSize: 16, fontWeight: '900' },
   eventPtsOpp: { color: palette.info },
-  bottomPad: { height: 24 },
+  // Room below the play-by-play so the floating tab bar on iOS never covers Undo or the last plays.
+  bottomPad: { height: Platform.OS === 'ios' ? 110 : 24 },
 
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: palette.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 36, gap: 14, borderWidth: 1, borderColor: palette.border },
