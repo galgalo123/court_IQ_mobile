@@ -37,7 +37,7 @@ public class SecurityConfig {
             }))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/sign-in").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/sign-in", "/api/auth/reset-password").permitAll()
                 .requestMatchers("/api/onboarding/**", "/error").permitAll()
                 .anyRequest().authenticated());
         return http.build();

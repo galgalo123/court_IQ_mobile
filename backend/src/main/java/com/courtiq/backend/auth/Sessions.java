@@ -57,6 +57,14 @@ public class Sessions {
         if (token != null && !token.isBlank()) repo.deleteByTokenHash(hash(token));
     }
 
+    // Signs the person out on every other device, for example after they change their password.
+    public void revokeOthers(Long userId, String keepToken) {
+        String keep = keepToken == null ? null : hash(keepToken);
+        repo.findByUserId(userId).stream()
+                .filter(s -> !s.getTokenHash().equals(keep))
+                .forEach(repo::delete);
+    }
+
     // Signs the person out on every device, for example when they're removed from the team.
     public void revokeAll(Long userId) {
         repo.deleteByUserId(userId);

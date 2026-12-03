@@ -81,6 +81,7 @@ public class User {
     public String getPhone() { return phone; }
 
     public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 
     public Role getRole() { return role; }
 
