@@ -5,13 +5,14 @@ import { ErrorText } from '@/components/kit';
 import { OnboardingScreen } from '@/components/onboarding-screen';
 import { Field, PrimaryButton } from '@/components/ui';
 import { onboarding } from '@/features/onboarding';
-import { isValidKenyanPhone } from '@/features/phone';
+import { PhoneField, phoneDigits, type PhoneValue } from '@/components/phone-field';
+import { DEFAULT_COUNTRY, isValidPhone } from '@/features/phone';
 import { haptics } from '@/lib/haptics';
 
 export default function ManagerAccount() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState<PhoneValue>({ country: DEFAULT_COUNTRY, local: '' });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -24,19 +25,19 @@ export default function ManagerAccount() {
   function next() {
     if (!name.trim()) return fail('Enter your name.');
     if (!email.includes('@')) return fail('Enter a valid email address.');
-    if (!isValidKenyanPhone(phone)) return fail('Enter a valid phone number, for example 0712 345 678.');
+    if (!isValidPhone(phoneDigits(phone))) return fail(`Enter a valid phone number, for example ${phone.country.example}.`);
     if (password.length < 8) return fail('Password must be at least 8 characters.');
     if (password !== confirm) return fail('Passwords do not match.');
 
     setError('');
-    onboarding.manager = { ...onboarding.manager, name: name.trim(), email: email.trim(), phone: phone.trim(), password };
+    onboarding.manager = { ...onboarding.manager, name: name.trim(), email: email.trim(), phone: phoneDigits(phone), password };
     router.push('/manager-gender');
   }
 
   return (
     <OnboardingScreen
       step={1}
-      total={4}
+      total={5}
       label="YOUR ACCOUNT"
       title="Create your team"
       body="You'll be the team manager: you schedule games, record live stats and invite your players, head coach and team doctor."
@@ -53,15 +54,7 @@ export default function ManagerAccount() {
         keyboardType="email-address"
         autoComplete="email"
       />
-      <Field
-        label="Phone number"
-        icon="call-outline"
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-        placeholder="0712 345 678"
-        autoComplete="tel"
-      />
+      <PhoneField label="Phone number" value={phone} onChange={setPhone} />
       <Field
         label="Password"
         icon="lock-closed-outline"

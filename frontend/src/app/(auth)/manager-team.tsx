@@ -9,9 +9,9 @@ import { registerManagerOnServer, toAppTeam } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
 
 export default function ManagerTeam() {
-  const [teamName, setTeamName] = useState('');
+  const [teamName, setTeamName] = useState(onboarding.manager.teamName ?? '');
   const [country, setCountry] = useState('Kenya');
-  const [city, setCity] = useState('');
+  const [city, setCity] = useState(onboarding.manager.city ?? '');
   const [venue, setVenue] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -69,8 +69,8 @@ export default function ManagerTeam() {
 
   return (
     <OnboardingScreen
-      step={4}
-      total={4}
+      step={5}
+      total={5}
       label="TEAM DETAILS"
       title="Name your team"
       body="This is how your team appears to players, staff and on every box score."

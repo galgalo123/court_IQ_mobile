@@ -3,6 +3,8 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EditablePhoto } from '@/components/editable-photo';
+import { PhoneField, phoneDigits, type PhoneValue } from '@/components/phone-field';
+import { DEFAULT_COUNTRY } from '@/features/phone';
 import { ResetPasswordButton } from '@/components/password-tools';
 import { ErrorText, GhostButton, GradientButton, IconButton, PressableScale } from '@/components/kit';
 import { Field } from '@/components/ui';
@@ -39,7 +41,7 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
   const [name, setName] = useState(player?.name ?? '');
   const [position, setPosition] = useState<string | null>(player?.position ?? null);
   const [jersey, setJersey] = useState(player?.jersey?.toString() ?? '');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState<PhoneValue>({ country: DEFAULT_COUNTRY, local: '' });
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +73,7 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
       haptics.warning();
       return setError('Jersey numbers go from 0 to 99.');
     }
-    const input = { name: name.trim(), position, jersey: number, phone: phone.trim() || null };
+    const input = { name: name.trim(), position, jersey: number, phone: phone.local.trim() ? phoneDigits(phone) : null };
     run(() => (player ? updateRosterPlayerOnServer(player.id, userId, input) : addRosterPlayerOnServer(teamId, userId, input)));
   }
 
@@ -129,13 +131,10 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
 
           {!player?.hasAccount ? (
             <>
-              <Field
+              <PhoneField
                 label={player?.hasPhone ? 'Phone number (leave blank to keep the saved one)' : 'Phone number (optional)'}
-                icon="call-outline"
                 value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                placeholder="0712 345 678"
+                onChange={setPhone}
               />
               <Text style={styles.hint}>
                 When this player joins with the team code using this number, their account is linked to these stats.

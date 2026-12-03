@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
+import com.courtiq.backend.league.Leagues;
+import com.courtiq.backend.league.TeamDirectory;
+import java.util.LinkedHashSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -146,5 +149,30 @@ class TeamDataTests extends ApiTestSupport {
         long id = uploaded.id("$.id");
         assertThat(delete("/api/footage/" + id + "?userId=" + p.userId(), p.token()).status()).isEqualTo(403);
         assertThat(delete("/api/footage/" + id + "?userId=" + m.userId(), m.token()).status()).isEqualTo(204);
+    }
+
+    @Test
+    void everyListedTeamIsInValidLeaguesForItsGender() {
+        for (TeamDirectory.Entry e : TeamDirectory.TEAMS) {
+            assertThat(Leagues.problem(new LinkedHashSet<>(e.leagueIds()), e.gender())).as(e.name()).isNull();
+        }
+        assertThat(TeamDirectory.TEAMS.stream().map(TeamDirectory.Entry::id).distinct().count()).isEqualTo(TeamDirectory.TEAMS.size());
+    }
+
+    @Test
+    void theTeamListMarksClubsAlreadyOnCourtIQ() throws Exception {
+        String phone = phone();
+        post("/api/onboarding/manager", null, """
+                {"name":"Shields Manager","email":"s%s@example.com","phone":"%s","password":"%s","teamName":"stanbic  shields",
+                 "gender":"men","leagueIds":["kbf-premier-men"],"country":"Kenya","city":"Nairobi","homeVenue":"Gym"}
+                """.formatted(phone, phone, PASSWORD));
+        Res men = get("/api/onboarding/directory?gender=men", null);
+        assertThat(men.status()).isEqualTo(200);
+        List<Boolean> shields = men.read("$[?(@.id == 'stanbic-shields')].onCourtIQ");
+        List<Boolean> thunder = men.read("$[?(@.id == 'nairobi-city-thunder')].onCourtIQ");
+        assertThat(shields).containsExactly(true);
+        assertThat(thunder).containsExactly(false);
+        List<String> womenGenders = get("/api/onboarding/directory?gender=women", null).read("$[*].gender");
+        assertThat(womenGenders).isNotEmpty().allMatch("women"::equals);
     }
 }

@@ -9,6 +9,9 @@ export const onboarding: {
     password?: string;
     gender?: 'men' | 'women';
     leagueIds?: string[];
+    // Filled in when the manager picks their club from the list of known teams.
+    teamName?: string;
+    city?: string;
   };
   join: { code?: string };
   pending: { code: string; token: string; user: User } | null;

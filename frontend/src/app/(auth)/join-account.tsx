@@ -9,7 +9,9 @@ import { Field, PrimaryButton } from '@/components/ui';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { onboarding } from '@/features/onboarding';
-import { isValidKenyanPhone, normalizePhone } from '@/features/phone';
+import { DateOfBirthField, dobToIso, EMPTY_DOB, type Dob } from '@/components/date-of-birth-field';
+import { PhoneField, phoneDigits, type PhoneValue } from '@/components/phone-field';
+import { DEFAULT_COUNTRY, isValidPhone } from '@/features/phone';
 import { APP_ROLE, JOIN_ROLES, ROLE_COPY, ROLE_LABEL, SERVER_ROLE, type Role } from '@/features/roles';
 import { joinWithCodeOnServer, toAppTeam } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
@@ -33,7 +35,7 @@ export default function JoinAccount() {
   const { signIn } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState<PhoneValue>({ country: DEFAULT_COUNTRY, local: '' });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState<Role>('Player');
@@ -41,7 +43,7 @@ export default function JoinAccount() {
   const [position, setPosition] = useState<string | null>(null);
   const [feet, setFeet] = useState('');
   const [inches, setInches] = useState('');
-  const [dob, setDob] = useState('');
+  const [dob, setDob] = useState<Dob>(EMPTY_DOB);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -55,7 +57,7 @@ export default function JoinAccount() {
     if (!code) return fail('Enter the team code first, from the join screen.');
     if (!name.trim()) return fail('Enter your name.');
     if (!email.includes('@')) return fail('Enter a valid email address.');
-    if (!isValidKenyanPhone(phone)) return fail('Enter a valid phone number, for example 0712 345 678.');
+    if (!isValidPhone(phoneDigits(phone))) return fail(`Enter a valid phone number, for example ${phone.country.example}.`);
     if (password.length < 8) return fail('Password must be at least 8 characters.');
     if (password !== confirm) return fail('Passwords do not match.');
 
@@ -67,7 +69,7 @@ export default function JoinAccount() {
       const inch = inches === '' ? 0 : Number(inches);
       if (!Number.isInteger(ft) || ft < 4 || ft > 8) return fail('Enter a height between 4 and 8 feet.');
       if (!Number.isInteger(inch) || inch < 0 || inch > 11) return fail('Inches must be between 0 and 11.');
-      if (dob.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return fail('Date of birth must look like 2008-05-12.');
+      if (dobToIso(dob) === null) return fail('Choose the day, month and year you were born, or clear the date.');
       heightInches = ft * 12 + inch;
     }
 
@@ -78,11 +80,11 @@ export default function JoinAccount() {
         code,
         name: name.trim(),
         email: email.trim(),
-        phone: normalizePhone(phone),
+        phone: phoneDigits(phone),
         password,
         role: SERVER_ROLE[role],
         ...(role === 'Player'
-          ? { gender: gender ?? undefined, position: position ?? undefined, heightInches, dateOfBirth: dob.trim() || undefined }
+          ? { gender: gender ?? undefined, position: position ?? undefined, heightInches, dateOfBirth: dobToIso(dob) || undefined }
           : {}),
       });
 
@@ -131,7 +133,7 @@ export default function JoinAccount() {
 
       <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoComplete="name" />
       <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
-      <Field label="Phone number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712 345 678" autoComplete="tel" />
+      <PhoneField label="Phone number" value={phone} onChange={setPhone} />
       <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="At least 8 characters" />
       <Field label="Confirm password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" />
 
@@ -169,10 +171,10 @@ export default function JoinAccount() {
               <Field label="Inches" value={inches} onChangeText={setInches} keyboardType="number-pad" maxLength={2} placeholder="2" />
             </View>
           </View>
-          <Field label="Date of birth (optional)" icon="calendar-outline" value={dob} onChangeText={setDob} placeholder="YYYY-MM-DD" />
+          <DateOfBirthField label="Date of birth (optional)" value={dob} onChange={setDob} />
         </Animated.View>
       ) : (
-        <Text style={styles.hint}>Your team manager will confirm your role. Until then you can look around.</Text>
+        <Text style={styles.hint}>Your team manager approves coaches and team doctors before they can see the team.</Text>
       )}
 
       <ErrorText>{error}</ErrorText>

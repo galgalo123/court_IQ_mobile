@@ -2,6 +2,7 @@ package com.courtiq.backend.onboarding;
 
 import com.courtiq.backend.auth.Sessions;
 import com.courtiq.backend.league.Leagues;
+import com.courtiq.backend.league.TeamDirectory;
 import com.courtiq.backend.roster.RosterService;
 import com.courtiq.backend.team.Invitation;
 import com.courtiq.backend.team.InvitationCodes;
@@ -108,6 +109,24 @@ public class OnboardingController {
                 invitation.getCode(), sessions.issue(user.getId())));
     }
 
+    public record DirectoryTeam(String id, String name, String gender, List<String> leagueIds, String city, String note,
+                                boolean onCourtIQ) {}
+
+    // Known clubs for one gender, for the "find your team" step. onCourtIQ marks clubs that already have a
+    // team here, so a second manager is pointed to the team code instead of creating a duplicate.
+    @GetMapping("/directory")
+    public ResponseEntity<?> directory(@org.springframework.web.bind.annotation.RequestParam String gender) {
+        if (!isGender(gender)) return badRequest("gender must be men or women");
+        Set<String> registered = new java.util.HashSet<>();
+        for (Team t : teams.findAll()) if (gender.equals(t.getGender())) registered.add(TeamDirectory.key(t.getName()));
+        List<DirectoryTeam> list = TeamDirectory.TEAMS.stream()
+                .filter(e -> e.gender().equals(gender))
+                .map(e -> new DirectoryTeam(e.id(), e.name(), e.gender(), e.leagueIds(), e.city(), e.note(),
+                        registered.contains(TeamDirectory.key(e.name()))))
+                .toList();
+        return ResponseEntity.ok(list);
+    }
+
     // Shows the team a code belongs to, so the person can confirm it before joining.
     @GetMapping("/invitations/{code}")
     public ResponseEntity<CodePreview> preview(@PathVariable String code) {
@@ -180,7 +199,7 @@ public class OnboardingController {
         if (isBlank(name)) return "name is required";
         if (isBlank(email) || !email.contains("@")) return "a valid email address is required";
         if (!PhoneNumbers.isValid(PhoneNumbers.normalize(phone))) {
-            return "enter a valid Kenyan phone number, for example 0712 345 678";
+            return "enter a valid phone number, for example 0712 345 678 or +44 7911 123456";
         }
         if (isBlank(password) || password.length() < 8) return "password must be at least 8 characters";
         return null;

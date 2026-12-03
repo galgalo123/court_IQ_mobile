@@ -96,7 +96,7 @@ public class RosterController {
         if (r.jersey() != null && (r.jersey() < 0 || r.jersey() > 99)) return "jersey numbers go from 0 to 99";
         if (r.position() != null && !r.position().isBlank() && parsePosition(r.position()) == null) return "choose a valid position";
         if (r.phone() != null && !r.phone().isBlank() && !PhoneNumbers.isValid(PhoneNumbers.normalize(r.phone()))) {
-            return "enter a valid Kenyan phone number, for example 0712 345 678";
+            return "enter a valid phone number, for example 0712 345 678 or +44 7911 123456";
         }
         return null;
     }

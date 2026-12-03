@@ -257,6 +257,21 @@ export type JoinResult = {
   token: string;
 };
 
+// Known Kenyan clubs for the "find your team" step. onCourtIQ: the club already has a team here.
+export type DirectoryTeam = {
+  id: string;
+  name: string;
+  gender: 'men' | 'women';
+  leagueIds: string[];
+  city: string | null;
+  note: string | null;
+  onCourtIQ: boolean;
+};
+
+export function getDirectoryOnServer(gender: 'men' | 'women') {
+  return apiGet<DirectoryTeam[]>(`/api/onboarding/directory?gender=${gender}`);
+}
+
 export function joinWithCodeOnServer(input: JoinInput) {
   return apiPost<JoinResult>('/api/onboarding/join', input);
 }

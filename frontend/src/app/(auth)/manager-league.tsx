@@ -25,8 +25,8 @@ export default function ManagerLeague() {
 
   return (
     <OnboardingScreen
-      step={3}
-      total={4}
+      step={4}
+      total={5}
       label="YOUR LEAGUES"
       title="Where do you play?"
       body="Tick every league the team plays in this season, for example the KBF Premier League and KUSA. You can change this later."
