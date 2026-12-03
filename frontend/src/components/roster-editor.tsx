@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EditablePhoto } from '@/components/editable-photo';
+import { ResetPasswordButton } from '@/components/password-tools';
 import { ErrorText, GhostButton, GradientButton, IconButton, PressableScale } from '@/components/kit';
 import { Field } from '@/components/ui';
 import { palette } from '@/constants/palette';
@@ -104,6 +105,7 @@ function EditorForm({ player, teamId, userId, onClose, onSaved }: Props) {
               </Text>
             </View>
           ) : null}
+          {player?.userId ? <ResetPasswordButton teamId={teamId} userId={player.userId} name={player.name} /> : null}
           <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} placeholder="e.g. Brian Oduor" />
 
           <Text style={styles.label}>Position</Text>

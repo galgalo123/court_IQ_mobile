@@ -177,6 +177,24 @@ export function signOutOnServer() {
   return apiPost<void>('/api/auth/sign-out');
 }
 
+// ---------- Passwords ----------
+
+export type ResetCode = { userId: number; name: string; code: string; expiresAt: string };
+
+// The manager makes a one-time code for a team member (the head coach makes one for the manager).
+export function makeResetCodeOnServer(teamId: number | string, userId: number) {
+  return apiPost<ResetCode>(`/api/teams/${teamId}/members/${userId}/reset-code`);
+}
+
+// Sets a new password with the code from the manager. Works without signing in.
+export function resetPasswordOnServer(identifier: string, code: string, newPassword: string) {
+  return apiPost<void>('/api/auth/reset-password', { identifier, code, newPassword });
+}
+
+export function changePasswordOnServer(currentPassword: string, newPassword: string) {
+  return apiPost<void>('/api/auth/change-password', { currentPassword, newPassword });
+}
+
 export type ManagerInput = {
   name: string;
   email: string;
@@ -341,6 +359,7 @@ export type RosterPlayer = {
   jersey: number | null;
   hasAccount: boolean;
   hasPhone: boolean;
+  userId: number | null; // the player's account, once they've joined
 };
 
 export type RosterInput = {

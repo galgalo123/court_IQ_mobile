@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Badge, Card, EmptyState, ErrorText, GhostButton, GradientButton, Ionicons, Reveal, SectionTitle, type Tone } from '@/components/kit';
+import { ResetPasswordButton } from '@/components/password-tools';
 import { RosterEditor } from '@/components/roster-editor';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
@@ -33,6 +34,7 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
   const statusOf = (id: number) => availability?.find((a) => a.rosterPlayerId === id);
   const [editing, setEditing] = useState<RosterPlayer | null>(null);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<number | null>(null);
 
   const loadMembers = useCallback(() => {
     if (!teamId) return;
@@ -69,20 +71,31 @@ export function Roster({ teamId, editable = false }: { teamId?: string; editable
 
       <SectionTitle title={`Staff · ${staff.length}`} />
       {members === null && !memberError ? <ActivityIndicator color={palette.accent} /> : null}
-      {staff.map((m, i) => (
-        <Reveal key={m.userId} index={i}>
-          <Card style={styles.row}>
-            <Avatar name={m.name} size={46} uri={photos.user(m.userId)} />
-            <View style={styles.text}>
-              <Text style={styles.name} numberOfLines={1}>
-                {m.name}
-              </Text>
-              <Text style={styles.meta}>{roleLabel(m.role)}</Text>
-            </View>
-            <Badge label={roleLabel(m.role).toUpperCase()} tone={ROLE_TONE[m.role] ?? 'neutral'} />
-          </Card>
-        </Reveal>
-      ))}
+      {staff.map((m, i) => {
+        // The manager can reset anyone else's password; the head coach can reset the manager's.
+        const canReset = m.userId !== user.serverId && (user.role === 'Manager' || (user.role === 'Coach' && m.manager));
+        return (
+          <Reveal key={m.userId} index={i}>
+            <Card style={styles.staffCard} onPress={canReset ? () => setExpanded(expanded === m.userId ? null : m.userId) : undefined}>
+              <View style={styles.row}>
+                <Avatar name={m.name} size={46} uri={photos.user(m.userId)} />
+                <View style={styles.text}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {m.name}
+                  </Text>
+                  <Text style={styles.meta}>{roleLabel(m.role)}</Text>
+                </View>
+                <Badge label={roleLabel(m.role).toUpperCase()} tone={ROLE_TONE[m.role] ?? 'neutral'} />
+              </View>
+              {canReset && expanded === m.userId ? (
+                <View style={styles.resetWrap}>
+                  <ResetPasswordButton teamId={teamId} userId={m.userId} name={m.name} />
+                </View>
+              ) : null}
+            </Card>
+          </Reveal>
+        );
+      })}
 
       <View style={styles.playersHead}>
         <SectionTitle title={`Players · ${roster?.length ?? 0}`} />
@@ -220,6 +233,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10 },
   list: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  staffCard: { padding: 0, gap: 0 },
+  resetWrap: { paddingHorizontal: 12, paddingBottom: 12 },
   text: { flex: 1, gap: 2 },
   name: { color: palette.text, fontSize: 16, fontWeight: '800' },
   meta: { color: palette.muted, fontSize: 13 },

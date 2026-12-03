@@ -117,6 +117,9 @@ export default function SignInScreen() {
                 />
                 <ErrorText>{error}</ErrorText>
                 <PrimaryButton label="Sign in" icon="arrow-forward" onPress={submit} loading={submitting} />
+                <PressableScale haptic="tap" onPress={() => router.push('/forgot-password')} style={styles.forgot}>
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </PressableScale>
               </GlassCard>
             </Animated.View>
 
@@ -203,6 +206,8 @@ function LivePreview() {
 }
 
 const styles = StyleSheet.create({
+  forgot: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 8 },
+  forgotText: { color: palette.muted, fontSize: 14, fontWeight: '700' },
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: palette.background },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 520 },

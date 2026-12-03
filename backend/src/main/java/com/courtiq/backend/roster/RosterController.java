@@ -35,7 +35,7 @@ public class RosterController {
     public record RosterRequest(Long userId, String name, String position, Integer jersey, String phone) {}
 
     public record RosterResponse(Long id, Long teamId, String name, String position, Integer jersey,
-                                 boolean hasAccount, boolean hasPhone) {}
+                                 boolean hasAccount, boolean hasPhone, Long userId) {}
 
     @GetMapping("/api/teams/{teamId}/roster")
     @Transactional
@@ -117,7 +117,7 @@ public class RosterController {
     static RosterResponse toResponse(RosterPlayer p) {
         return new RosterResponse(p.getId(), p.getTeamId(), p.getName(),
                 p.getPosition() == null ? null : p.getPosition().name(), p.getDefaultJersey(),
-                p.getUserId() != null, p.getPhone() != null);
+                p.getUserId() != null, p.getPhone() != null, p.getUserId());
     }
 
     private static ResponseEntity<String> forbidden(String message) {

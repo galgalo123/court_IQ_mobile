@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { EditablePhoto } from '@/components/editable-photo';
+import { ChangePasswordCard } from '@/components/password-tools';
 import { Badge, Card, GhostButton, IconBubble, Reveal, Screen, type IconName, type Tone } from '@/components/kit';
 import { palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
@@ -58,6 +59,10 @@ export function ProfileScreen() {
           <Row icon="location" tone="success" label="Home venue" value={team.homeVenue || '—'} />
           <Row icon="globe" tone="violet" label="City" value={[team.city, team.country].filter(Boolean).join(', ') || '—'} last />
         </Card>
+      </Reveal>
+
+      <Reveal index={2}>
+        <ChangePasswordCard />
       </Reveal>
 
       <Reveal index={2}>
