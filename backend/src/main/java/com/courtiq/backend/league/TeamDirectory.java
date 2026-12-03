@@ -10,14 +10,14 @@ import java.util.Locale;
 // Sources, checked 3 Dec 2026: afrobasket.com Kenya Premier League standings for 2025 and 2026 (men and
 // women), Citizen Digital "KBF postpones basketball league tip off, again" (6 Feb 2026) for the 2026
 // relegations and Division One fixtures, and The Online Kenyan (7 Sep 2025) for the 2024-25 Division One
-// finals. No source yet confirms promotions and relegations for 2027; those teams carry a note.
+// finals. Teams are in their 2026 leagues; update them here once promotions and relegations for the
+// next season are announced.
 public final class TeamDirectory {
 
     private TeamDirectory() {}
 
     public record Entry(String id, String name, String gender, List<String> leagueIds, String city, String note) {}
 
-    private static final String BOTTOM_2026 = "Finished in the bottom two of the 2026 Premier League; check its league for 2027";
     private static final String CHECK_KUSA = "University team; check it plays in KUSA this season";
 
     public static final List<Entry> TEAMS = List.of(
@@ -32,8 +32,8 @@ public final class TeamDirectory {
             men("kisumu-lakeside", "Kisumu Lakeside", List.of("kbf-premier-men"), "Kisumu", "Promoted for the 2026 season"),
             men("eldonets-men", "Eldonets", List.of("kbf-premier-men"), "Eldoret", null),
             men("uon-terrorists", "University of Nairobi Terrorists", List.of("kbf-premier-men", "kusa"), "Nairobi", null),
-            men("anu-wolfpacks", "ANU Wolfpacks", List.of("kbf-premier-men", "kusa"), "Nairobi", BOTTOM_2026),
-            men("moischers", "Moischers", List.of("kbf-premier-men"), null, BOTTOM_2026 + ". Promoted for the 2026 season"),
+            men("anu-wolfpacks", "ANU Wolfpacks", List.of("kbf-premier-men", "kusa"), "Nairobi", null),
+            men("moischers", "Moischers", List.of("kbf-premier-men"), null, "Promoted for the 2026 season"),
 
             // ---- Men: KBF Division One (teams named in 2025-26 reports; the full list isn't published) ----
             men("usiu-tigers", "USIU Tigers", List.of("kbf-div1-men", "kusa"), "Nairobi", "Relegated from the Premier League after 2025"),
@@ -57,8 +57,8 @@ public final class TeamDirectory {
             women("usiu-women", "USIU", List.of("kbf-premier-women", "kusa"), "Nairobi", null),
             women("uon-dynamites", "UoN Dynamites", List.of("kbf-premier-women", "kusa"), "Nairobi", null),
             women("safe-spaces", "Safe Spaces", List.of("kbf-premier-women"), null, null),
-            women("dream-girls", "Dream Girls", List.of("kbf-premier-women"), null, BOTTOM_2026 + ". Promoted for the 2026 season"),
-            women("lady-titans", "Lady Titans", List.of("kbf-premier-women"), null, BOTTOM_2026 + ". Promoted for the 2026 season"),
+            women("dream-girls", "Dream Girls", List.of("kbf-premier-women"), null, "Promoted for the 2026 season"),
+            women("lady-titans", "Lady Titans", List.of("kbf-premier-women"), null, "Promoted for the 2026 season"),
 
             // ---- Women: KBF Division One (teams named in 2025-26 reports) ----
             women("anu-panthers", "ANU Panthers", List.of("kbf-div1-women", "kusa"), "Nairobi", "Relegated from the Premier League after 2025"),
