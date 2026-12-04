@@ -177,6 +177,22 @@ export function signOutOnServer() {
   return apiPost<void>('/api/auth/sign-out');
 }
 
+// ---------- Staff notes on players ----------
+
+export type PlayerNote = { id: number; rosterPlayerId: number; authorId: number; authorName: string; body: string; createdAt: string };
+
+export function getPlayerNotesOnServer(rosterPlayerId: number) {
+  return apiGet<PlayerNote[]>(`/api/roster/${rosterPlayerId}/notes`);
+}
+
+export function addPlayerNoteOnServer(rosterPlayerId: number, body: string) {
+  return apiPost<PlayerNote>(`/api/roster/${rosterPlayerId}/notes`, { body });
+}
+
+export function deletePlayerNoteOnServer(noteId: number) {
+  return apiDelete(`/api/notes/${noteId}`);
+}
+
 // ---------- Passwords ----------
 
 export type ResetCode = { userId: number; name: string; code: string; expiresAt: string };

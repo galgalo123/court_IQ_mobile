@@ -175,4 +175,31 @@ class TeamDataTests extends ApiTestSupport {
         List<String> womenGenders = get("/api/onboarding/directory?gender=women", null).read("$[*].gender");
         assertThat(womenGenders).isNotEmpty().allMatch("women"::equals);
     }
+
+    @Test
+    void onlyTheManagerAndCoachCanReadAndWritePlayerNotes() throws Exception {
+        Account m = manager();
+        Account coach = join(m, "COACH");
+        approve(m, coach);
+        Account doc = join(m, "MEDICAL");
+        approve(m, doc);
+        Account p = join(m, "PLAYER");
+        long player = rosterPlayer(m, "Amani Otieno", 7);
+
+        Res byCoach = post("/api/roster/" + player + "/notes", coach.token(), "{\"body\":\"Work on left-hand finishes\"}");
+        assertThat(byCoach.status()).isEqualTo(201);
+        assertThat(post("/api/roster/" + player + "/notes", m.token(), "{\"body\":\"Starting Saturday\"}").status()).isEqualTo(201);
+        assertThat(post("/api/roster/" + player + "/notes", m.token(), "{\"body\":\"  \"}").status()).isEqualTo(400);
+        assertThat(post("/api/roster/" + player + "/notes", m.token(), "{\"body\":\"" + "x".repeat(1001) + "\"}").status()).isEqualTo(400);
+
+        List<String> bodies = get("/api/roster/" + player + "/notes", coach.token()).read("$[*].body");
+        assertThat(bodies).containsExactly("Starting Saturday", "Work on left-hand finishes");
+        assertThat(get("/api/roster/" + player + "/notes", p.token()).status()).isEqualTo(403);
+        assertThat(get("/api/roster/" + player + "/notes", doc.token()).status()).isEqualTo(403);
+        assertThat(post("/api/roster/" + player + "/notes", p.token(), "{\"body\":\"hi\"}").status()).isEqualTo(403);
+
+        long noteId = byCoach.id("$.id");
+        assertThat(delete("/api/notes/" + noteId, p.token()).status()).isEqualTo(403);
+        assertThat(delete("/api/notes/" + noteId, coach.token()).status()).isEqualTo(204);
+    }
 }

@@ -10,10 +10,10 @@ import { usePhotos } from '@/contexts/photos-context';
 import { deletePhotoOnServer, uploadPhotoOnServer, type PhotoOwner } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
 
-const MAX_BYTES = 3 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 
 // Reads the picked image as base64, from the picker's own field or (on the web) from a data address.
-function readPicked(asset: ImagePicker.ImagePickerAsset): { base64: string; contentType: string } | null {
+export function readPicked(asset: ImagePicker.ImagePickerAsset): { base64: string; contentType: string } | null {
   if (asset.base64) return { base64: asset.base64, contentType: asset.mimeType ?? 'image/jpeg' };
   const match = /^data:(image\/[a-z]+);base64,(.*)$/.exec(asset.uri);
   return match ? { contentType: match[1], base64: match[2] } : null;
@@ -58,7 +58,7 @@ export function EditablePhoto({
       if (result.canceled || !result.assets[0]) return;
       const picked = readPicked(result.assets[0]);
       if (!picked) return setError('That image could not be read. Try another one.');
-      if (picked.base64.length * 0.75 > MAX_BYTES) return setError('That image is too large. Pick a smaller one.');
+      if (picked.base64.length * 0.75 > MAX_PHOTO_BYTES) return setError('That image is too large. Pick a smaller one.');
       setBusy(true);
       await uploadPhotoOnServer(owner, id, user.serverId, picked.base64, picked.contentType);
       await photos.reload();

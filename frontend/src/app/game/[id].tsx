@@ -13,6 +13,7 @@ import { formatWhen } from '@/features/fixtures';
 import { buildBoxScore, minutes, pct, tracksOpponent, trueShooting, UNKNOWN, type PlayerBox, type PlayLine, type TeamBox } from '@/features/game/boxscore';
 import { leagueName } from '@/features/league';
 import { useFixtures } from '@/lib/use-fixtures';
+import { shareBoxScore } from '@/lib/share-box-score';
 import { useGameLog } from '@/lib/use-game-log';
 import { Ring } from '@/components/charts';
 import { GameFilm } from '@/components/game-film';
@@ -122,7 +123,26 @@ export default function GameScreen() {
           <Text style={styles.topTitle} numberOfLines={1}>
             {fixture ? leagueName(fixture.leagueId) : 'Game'}
           </Text>
-          <View style={styles.topSpacer} />
+          {box && hasStats ? (
+            <IconButton
+              icon="share-outline"
+              accessibilityLabel="Share the box score as a PDF"
+              onPress={() =>
+                shareBoxScore({
+                  teamName,
+                  opponentName,
+                  league: fixture ? leagueName(fixture.leagueId) : 'Game',
+                  when: fixture ? formatWhen(fixture.startsAt) : '',
+                  box,
+                  tracksOpp,
+                  nameOf,
+                  oppNameOf,
+                }).catch(() => {})
+              }
+            />
+          ) : (
+            <View style={styles.topSpacer} />
+          )}
         </View>
 
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GrowingBars } from '@/components/bars';
 import { Ring, Sparkline } from '@/components/charts';
 import { GameLogRow } from '@/components/game-log-row';
+import { InsightsList } from '@/components/insights-card';
 import { Card, EmptyState, ErrorText, HeroCard, Reveal, Screen, SectionTitle, Segmented, StatTile } from '@/components/kit';
 import { palette } from '@/constants/palette';
 import { trueShooting } from '@/features/game/boxscore';
@@ -17,6 +18,7 @@ import {
   STAT_LABEL,
   statOf,
   type PlayerSeason,
+  type SeasonSummary,
   type StatKey,
 } from '@/features/season';
 import { openGame } from '@/lib/navigation';
@@ -55,10 +57,10 @@ export default function PlayerPerformance() {
     );
   }
 
-  return <MySeason me={summary.me} teamGames={summary.games.length} error={error} />;
+  return <MySeason me={summary.me} summary={summary} teamGames={summary.games.length} error={error} />;
 }
 
-function MySeason({ me, teamGames, error }: { me: PlayerSeason; teamGames: number; error: string }) {
+function MySeason({ me, summary, teamGames, error }: { me: PlayerSeason; summary: SeasonSummary; teamGames: number; error: string }) {
   const [stat, setStat] = useState<StatKey>('pts');
   const t = me.totals;
   const gp = me.gp;
@@ -116,6 +118,13 @@ function MySeason({ me, teamGames, error }: { me: PlayerSeason; teamGames: numbe
             labels={chart.map((g) => shortName(g.opponent))}
           />
         </Card>
+      </Reveal>
+
+      <Reveal index={3}>
+        <SectionTitle title="Insights and drills" />
+      </Reveal>
+      <Reveal index={3}>
+        <InsightsList ps={me} summary={summary} />
       </Reveal>
 
       <Reveal index={3}>

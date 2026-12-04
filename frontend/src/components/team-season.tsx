@@ -3,13 +3,16 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 're
 
 import { MarginBars } from '@/components/bars';
 import { Ring } from '@/components/charts';
+import { CoachNotes } from '@/components/coach-notes';
 import { GameLogRow } from '@/components/game-log-row';
+import { InsightsList } from '@/components/insights-card';
 import {
   Avatar,
   Card,
   EmptyState,
   ErrorText,
   HeroCard,
+  IconBubble,
   IconButton,
   Ionicons,
   PressableScale,
@@ -20,11 +23,13 @@ import {
   type IconName,
 } from '@/components/kit';
 import { palette } from '@/constants/palette';
+import { useAuth } from '@/contexts/auth-context';
 import { usePhotos } from '@/contexts/photos-context';
 import { pct } from '@/features/game/boxscore';
 import {
   avg,
   avgMinutes,
+  awards,
   leader,
   outcome,
   pctValue,
@@ -128,6 +133,20 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
             <Mini label="MARGIN" value={signed(margin)} tone={margin >= 0 ? palette.success : palette.error} />
           </View>
         </HeroCard>
+      </Reveal>
+
+      <Reveal index={1}>
+        <SectionTitle title="Players" />
+      </Reveal>
+      <Reveal index={1}>
+        <PlayerGrid players={summary.players} onOpen={setOpen} />
+      </Reveal>
+
+      <Reveal index={1}>
+        <SectionTitle title="Season awards" />
+      </Reveal>
+      <Reveal index={1}>
+        <Awards summary={summary} onOpen={setOpen} />
       </Reveal>
 
       <Reveal index={1}>
@@ -244,14 +263,16 @@ function TeamSeason({ summary }: { summary: SeasonSummary }) {
         </Card>
       </Reveal>
 
-      <PlayerSheet player={open} onClose={() => setOpen(null)} />
+      <PlayerSheet player={open} summary={summary} onClose={() => setOpen(null)} />
     </>
   );
 }
 
 // One player's season: averages and every game they played.
-function PlayerSheet({ player, onClose }: { player: PlayerSeason | null; onClose: () => void }) {
+function PlayerSheet({ player, summary, onClose }: { player: PlayerSeason | null; summary: SeasonSummary; onClose: () => void }) {
   const photos = usePhotos();
+  const { user } = useAuth();
+  const staff = user?.role === 'Manager' || user?.role === 'Coach';
   return (
     <Modal visible={!!player} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.sheet}>
@@ -280,7 +301,16 @@ function PlayerSheet({ player, onClose }: { player: PlayerSeason | null; onClose
               <StatTile label="3P%" value={pct(player.totals.tpm, player.totals.tpa)} sub={`${player.totals.tpm}/${player.totals.tpa}`} />
               <StatTile label="FT%" value={pct(player.totals.ftm, player.totals.fta)} sub={`${player.totals.ftm}/${player.totals.fta}`} />
             </View>
+            <SectionTitle title="Insights and drills" />
+            <InsightsList ps={player} summary={summary} />
+            {staff ? (
+              <>
+                <SectionTitle title="Staff notes" />
+                <CoachNotes rosterPlayerId={player.player.id} />
+              </>
+            ) : null}
             <SectionTitle title="Game log" />
+            <Text style={styles.hint}>Tap a game for its box score, play-by-play and game film.</Text>
             {[...player.games].reverse().map((g) => (
               <GameLogRow
                 key={g.fixtureId}
@@ -295,6 +325,53 @@ function PlayerSheet({ player, onClose }: { player: PlayerSeason | null; onClose
         ) : null}
       </View>
     </Modal>
+  );
+}
+
+// Every player as a tappable card: photo, jersey, points a game.
+function PlayerGrid({ players, onOpen }: { players: PlayerSeason[]; onOpen: (p: PlayerSeason) => void }) {
+  const photos = usePhotos();
+  return (
+    <View style={styles.grid}>
+      {players.map((p) => (
+        <Card key={p.player.id} style={styles.gridCard} onPress={() => onOpen(p)}>
+          <Avatar name={p.player.name} size={44} uri={photos.roster(p.player.id)} />
+          <Text style={styles.gridName} numberOfLines={1}>
+            {p.player.name.split(' ')[0]}
+          </Text>
+          <Text style={styles.gridMeta}>
+            {p.player.jersey !== null ? `#${p.player.jersey} · ` : ''}
+            {avg(p.totals.pts, p.gp)} PPG
+          </Text>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+const AWARD_ICON: Record<string, IconName> = { mvp: 'trophy', scorer: 'flame', playmaker: 'git-network', glass: 'arrow-down-circle', defender: 'shield', sharpshooter: 'locate' };
+
+function Awards({ summary, onOpen }: { summary: SeasonSummary; onOpen: (p: PlayerSeason) => void }) {
+  const photos = usePhotos();
+  const list = awards(summary);
+  return (
+    <View style={styles.awards}>
+      {list.map((a) => (
+        <Card key={a.id} style={styles.award} onPress={() => onOpen(a.ps)}>
+          <IconBubble icon={AWARD_ICON[a.id] ?? 'star'} tone={a.id === 'mvp' ? 'accent' : 'violet'} size={40} />
+          <View style={styles.flex}>
+            <Text style={styles.awardTitle}>{a.title.toUpperCase()}</Text>
+            <Text style={styles.awardName} numberOfLines={1}>
+              {a.ps.player.name}
+            </Text>
+            <Text style={styles.awardValue}>
+              {a.value} {a.detail}
+            </Text>
+          </View>
+          <Avatar name={a.ps.player.name} size={40} uri={photos.roster(a.ps.player.id)} />
+        </Card>
+      ))}
+    </View>
   );
 }
 
@@ -351,6 +428,15 @@ const styles = StyleSheet.create({
   mine: { backgroundColor: palette.accentSoft },
   mineText: { color: palette.accent },
 
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  gridCard: { width: '31%', flexGrow: 1, alignItems: 'center', gap: 4, padding: 10 },
+  gridName: { color: palette.text, fontSize: 13, fontWeight: '800' },
+  gridMeta: { color: palette.muted, fontSize: 11, fontWeight: '700' },
+  awards: { gap: 8 },
+  award: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  awardTitle: { color: palette.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
+  awardName: { color: palette.text, fontSize: 15, fontWeight: '800' },
+  awardValue: { color: palette.muted, fontSize: 12, fontWeight: '600' },
   sheet: { flex: 1, backgroundColor: palette.background },
   sheetBody: { padding: 20, gap: 12, paddingBottom: 48 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
