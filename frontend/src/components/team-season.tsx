@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   mineText: { color: palette.accent },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  gridCard: { width: '31%', flexGrow: 1, alignItems: 'center', gap: 4, padding: 10 },
+  gridCard: { width: '31.5%', alignItems: 'center', gap: 4, padding: 10 },
   gridName: { color: palette.text, fontSize: 13, fontWeight: '800' },
   gridMeta: { color: palette.muted, fontSize: 11, fontWeight: '700' },
   awards: { gap: 8 },
