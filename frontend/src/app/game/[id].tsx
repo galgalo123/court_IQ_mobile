@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Badge, Card, EmptyState, ErrorText, IconButton, Ionicons, PulseDot, Reveal, Segmented, type IconName } from '@/components/kit';
+import { Avatar, Badge, Card, EmptyState, ErrorText, GhostButton, IconButton, Ionicons, PulseDot, Reveal, Segmented, type IconName } from '@/components/kit';
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { usePhotos } from '@/contexts/photos-context';
@@ -111,6 +111,19 @@ export default function GameScreen() {
     return o?.name ? `#${jersey} ${o.name}` : `${opponentName} #${jersey}`;
   };
   const tracksOpp = box ? tracksOpponent(box) : false;
+  const share = () => {
+    if (!box) return;
+    shareBoxScore({
+      teamName,
+      opponentName,
+      league: fixture ? leagueName(fixture.leagueId) : 'Game',
+      when: fixture ? formatWhen(fixture.startsAt) : '',
+      box,
+      tracksOpp,
+      nameOf,
+      oppNameOf,
+    }).catch(() => {});
+  };
   const showOpp = side === 'opp' && tracksOpp;
   const shown = box ? (showOpp ? box.oppTeam : box.team) : null;
 
@@ -127,18 +140,7 @@ export default function GameScreen() {
             <IconButton
               icon="share-outline"
               accessibilityLabel="Share the box score as a PDF"
-              onPress={() =>
-                shareBoxScore({
-                  teamName,
-                  opponentName,
-                  league: fixture ? leagueName(fixture.leagueId) : 'Game',
-                  when: fixture ? formatWhen(fixture.startsAt) : '',
-                  box,
-                  tracksOpp,
-                  nameOf,
-                  oppNameOf,
-                }).catch(() => {})
-              }
+              onPress={share}
             />
           ) : (
             <View style={styles.topSpacer} />
@@ -219,6 +221,7 @@ export default function GameScreen() {
           <ErrorText>{error}</ErrorText>
           {!log && !error ? <ActivityIndicator color={palette.accent} /> : null}
 
+          {box && hasStats ? <GhostButton label="Share box score (PDF)" icon="share-outline" tone="accent" onPress={share} /> : null}
           {status === 'FINAL' ? <GameFilm fixtureId={fixtureId} /> : null}
 
           {log && !hasStats ? (
