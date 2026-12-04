@@ -1,26 +1,18 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeInUp, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CourtLines, GlassCard } from '@/components/court-art';
-import { ErrorText, Ionicons, PressableScale, PulseDot, type IconName } from '@/components/kit';
+import { ErrorText, Ionicons, PressableScale, type IconName } from '@/components/kit';
 import { Field, PrimaryButton } from '@/components/ui';
 import { gradients, palette } from '@/constants/palette';
 import { useAuth } from '@/contexts/auth-context';
 import { APP_ROLE } from '@/features/roles';
 import { signInOnServer, toAppTeam } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
-
-// Example plays for the live preview card, showing what recording a game looks like.
-const PLAYS: { clock: string; who: string; what: string; us: number; them: number; opp?: boolean }[] = [
-  { clock: '2:14', who: '#7 A. Silva', what: '3PT made · assist #5', us: 91, them: 87 },
-  { clock: '1:58', who: 'KPA #8 Wekesa', what: '2PT made', us: 91, them: 89, opp: true },
-  { clock: '1:31', who: '#10 B. Oduor', what: 'Defensive rebound', us: 91, them: 89 },
-  { clock: '1:12', who: '#30 E. Njoroge', what: '2PT made · assist #7', us: 93, them: 89 },
-];
 
 const FEATURES: { icon: IconName; label: string }[] = [
   { icon: 'cloud-offline-outline', label: 'Records offline' },
@@ -86,10 +78,6 @@ export default function SignInScreen() {
                 <Text style={styles.tagline}>Every bucket, every assist, every minute. Live.</Text>
               </Animated.View>
             </View>
-
-            <Animated.View entering={FadeInDown.delay(260).duration(500)}>
-              <LivePreview />
-            </Animated.View>
 
             <Animated.View entering={FadeInDown.delay(360).duration(500)}>
               <GlassCard style={styles.form}>
@@ -166,45 +154,6 @@ export default function SignInScreen() {
   );
 }
 
-// A small live scoreboard that cycles through example plays.
-function LivePreview() {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setI((n) => (n + 1) % PLAYS.length), 2600);
-    return () => clearInterval(id);
-  }, []);
-  const play = PLAYS[i];
-  return (
-    <GlassCard style={styles.preview}>
-      <View style={styles.previewTop}>
-        <View style={styles.liveTag}>
-          <PulseDot />
-          <Text style={styles.liveText}>LIVE · Q4 {play.clock}</Text>
-        </View>
-        <Text style={styles.previewHint}>Example game</Text>
-      </View>
-      <View style={styles.scoreRow}>
-        <Text style={styles.abbr}>SMK</Text>
-        <Animated.Text key={`us-${play.us}`} entering={ZoomIn.springify().damping(12)} style={styles.score}>
-          {play.us}
-        </Animated.Text>
-        <Text style={styles.dash}>–</Text>
-        <Animated.Text key={`them-${play.them}`} entering={ZoomIn.springify().damping(12)} style={styles.score}>
-          {play.them}
-        </Animated.Text>
-        <Text style={[styles.abbr, styles.abbrOpp]}>KPA</Text>
-      </View>
-      <Animated.View key={i} entering={FadeIn.duration(300)} exiting={FadeOut.duration(200)} style={styles.play}>
-        <View style={[styles.playDot, { backgroundColor: play.opp ? palette.info : palette.success }]} />
-        <Text style={styles.playWho}>{play.who}</Text>
-        <Text style={styles.playWhat} numberOfLines={1}>
-          {play.what}
-        </Text>
-      </Animated.View>
-    </GlassCard>
-  );
-}
-
 const styles = StyleSheet.create({
   forgot: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 8 },
   forgotText: { color: palette.muted, fontSize: 14, fontWeight: '700' },
@@ -221,21 +170,6 @@ const styles = StyleSheet.create({
   brand: { color: palette.text, fontSize: 46, fontWeight: '900', letterSpacing: -1.5 },
   brandAccent: { color: palette.accent },
   tagline: { color: palette.muted, fontSize: 15, textAlign: 'center' },
-
-  preview: { gap: 10, paddingVertical: 14 },
-  previewTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  liveTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  liveText: { color: palette.error, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
-  previewHint: { color: palette.faint, fontSize: 11, fontWeight: '700' },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  abbr: { color: palette.accent, fontSize: 13, fontWeight: '900', letterSpacing: 1.5, width: 40, textAlign: 'center' },
-  abbrOpp: { color: palette.info },
-  score: { color: palette.text, fontSize: 40, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -1, minWidth: 58, textAlign: 'center' },
-  dash: { color: palette.faint, fontSize: 28, fontWeight: '700' },
-  play: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  playDot: { width: 8, height: 8, borderRadius: 4 },
-  playWho: { color: palette.text, fontSize: 13, fontWeight: '800' },
-  playWhat: { color: palette.muted, fontSize: 13, flex: 1 },
 
   form: { gap: 16 },
   features: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
